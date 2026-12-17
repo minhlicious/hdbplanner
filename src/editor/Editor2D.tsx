@@ -4,6 +4,7 @@ import { newId, ROOM_TYPES, type Project, type RoomType, type Vec2 } from '../mo
 import { useStore } from '../state/store'
 import { deleteImage, putImage } from '../storage/projects'
 import { isCabinet } from '../model/catalog'
+import { isFurniture } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
 import { useBackground } from './useBackground'
@@ -469,6 +470,20 @@ export function Editor2D() {
             )
           })}
 
+          {project.items.filter(isFurniture).map((f) => (
+            <g key={f.id} style={{ pointerEvents: 'none' }}>
+              <polygon
+                points={footprint(f).map((p) => `${p.x},${p.y}`).join(' ')}
+                fill="#fff"
+                fillOpacity={0.7}
+                stroke="#9ca3af"
+                strokeWidth={1 * px}
+              />
+              <text x={f.position.x} y={f.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
+                {f.props.name}
+              </text>
+            </g>
+          ))}
           {project.cabinets.filter(isCabinet).map((c) => (
             <polygon
               key={c.id}

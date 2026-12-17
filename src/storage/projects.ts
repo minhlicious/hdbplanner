@@ -36,6 +36,7 @@ export function loadProject(id: string): Project | null {
 export async function deleteProject(id: string) {
   const p = loadProject(id)
   if (p?.background) await deleteImage(p.background.imageId)
+  for (const id of p ? modelIds(p) : []) await deleteImage(id)
   localStorage.removeItem(projectKey(id))
   writeIndex(listProjects().filter((m) => m.id !== id))
 }
@@ -52,6 +53,10 @@ export async function duplicateProject(id: string, name: string): Promise<Projec
     copy.background!.imageId = blob ? await putImage(blob) : ''
     if (!blob) copy.background = null
   }
+  await remapModels(copy, async (id) => {
+    const blob = await getImage(id)
+    return blob ? putImage(blob) : undefined
+  })
   return saveProject(copy)
 }
 
@@ -62,6 +67,23 @@ export async function putImage(blob: Blob): Promise<string> {
 }
 
 export const getImage = (id: string) => get<Blob>(imageKey(id))
+
+/** GLB models attached to furniture are stored as blobs alongside images. */
+export function modelIds(p: Project): string[] {
+  return [...p.items, ...p.cabinets]
+    .map((i) => i.props?.modelId)
+    .filter((x): x is string => typeof x === 'string' && !!x)
+}
+
+async function remapModels(p: Project, map: (id: string) => Promise<string | undefined>) {
+  for (const item of [...p.items, ...p.cabinets]) {
+    const id = item.props?.modelId
+    if (typeof id !== 'string' || !id) continue
+    const next = await map(id)
+    if (next) item.props!.modelId = next
+    else delete item.props!.modelId
+  }
+}
 export const deleteImage = (id: string) => del(imageKey(id))
 
 /* ---------- JSON export / import (image embedded as data URL) ---------- */
@@ -70,21 +92,25 @@ interface ExportFile {
   format: 'hdbplanner'
   project: Project
   image?: string
+  models?: Record<string, string>
 }
 
-const blobToDataUrl = (b: Blob) =>
-  new Promise<string>((res, rej) => {
-    const r = new FileReader()
-    r.onload = () => res(r.result as string)
-    r.onerror = () => rej(r.error)
-    r.readAsDataURL(b)
-  })
+async function blobToDataUrl(b: Blob): Promise<string> {
+  const bytes = new Uint8Array(await b.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:${b.type || 'application/octet-stream'};base64,${btoa(bin)}`
+}
 
 export async function exportProject(p: Project): Promise<Blob> {
   const file: ExportFile = { format: 'hdbplanner', project: p }
   if (p.background) {
     const blob = await getImage(p.background.imageId)
     if (blob) file.image = await blobToDataUrl(blob)
+  }
+  for (const id of modelIds(p)) {
+    const blob = await getImage(id)
+    if (blob) (file.models ??= {})[id] = await blobToDataUrl(blob)
   }
   return new Blob([JSON.stringify(file)], { type: 'application/json' })
 }
@@ -99,5 +125,9 @@ export async function importProject(json: string): Promise<Project> {
       p.background = { ...p.background, imageId: await putImage(blob) }
     } else p.background = null
   }
+  await remapModels(p, async (id) => {
+    const url = file.models?.[id]
+    return url ? putImage(await (await fetch(url)).blob()) : undefined
+  })
   return saveProject(p)
 }
