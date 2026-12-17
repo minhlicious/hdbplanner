@@ -6,24 +6,24 @@ import { deleteImage, putImage } from '../storage/projects'
 import { ROOM_COLORS } from './roomColors'
 import { useBackground } from './useBackground'
 
-type Tool = 'select' | 'wall' | 'room' | 'calibrate'
-type Selection = { kind: 'wall' | 'room'; id: string } | null
+type Tool = 'select' | 'line' | 'room' | 'calibrate'
+type Selection = { kind: 'line' | 'room'; id: string } | null
 type View = { tx: number; ty: number; s: number } // screen px = world mm * s + t
 
 /** Reference to a movable point in the project. */
-type PointRef = { kind: 'wall'; id: string; end: 'a' | 'b' } | { kind: 'room'; id: string; index: number }
+type PointRef = { kind: 'line'; id: string; end: 'a' | 'b' } | { kind: 'room'; id: string; index: number }
 
 const DEFAULT_PX_PER_MM = 0.1 // 1 image px = 10 mm until calibrated
 const SNAP_PX = 12
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', r: 'room', c: 'calibrate' }
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', l: 'line', r: 'room', c: 'calibrate' }
 
 function getPoint(p: Project, r: PointRef): Vec2 | undefined {
-  if (r.kind === 'wall') return p.walls.find((w) => w.id === r.id)?.[r.end]
+  if (r.kind === 'line') return p.lines.find((w) => w.id === r.id)?.[r.end]
   return p.rooms.find((x) => x.id === r.id)?.polygon[r.index]
 }
 function setPoint(p: Project, r: PointRef, v: Vec2) {
-  if (r.kind === 'wall') {
-    const w = p.walls.find((w) => w.id === r.id)
+  if (r.kind === 'line') {
+    const w = p.lines.find((w) => w.id === r.id)
     if (w) w[r.end] = v
   } else {
     const room = p.rooms.find((x) => x.id === r.id)
@@ -32,9 +32,9 @@ function setPoint(p: Project, r: PointRef, v: Vec2) {
 }
 function allPointRefs(p: Project): PointRef[] {
   return [
-    ...p.walls.flatMap((w) => [
-      { kind: 'wall', id: w.id, end: 'a' } as const,
-      { kind: 'wall', id: w.id, end: 'b' } as const,
+    ...p.lines.flatMap((w) => [
+      { kind: 'line', id: w.id, end: 'a' } as const,
+      { kind: 'line', id: w.id, end: 'b' } as const,
     ]),
     ...p.rooms.flatMap((r) => r.polygon.map((_, index) => ({ kind: 'room', id: r.id, index }) as const)),
   ]
@@ -45,13 +45,12 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   const { project, update, checkpoint, undo, redo } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [tool, setTool] = useState<Tool>('wall')
+  const [tool, setTool] = useState<Tool>('line')
   const [view, setView] = useState<View>({ tx: 40, ty: 40, s: 0.08 })
   const [draft, setDraft] = useState<Vec2[]>([])
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [roomType, setRoomType] = useState<RoomType>('Living')
-  const [thickness, setThickness] = useState(150)
   const [space, setSpace] = useState(false)
   const pan = useRef<{ x: number; y: number; view: View } | null>(null)
   const drag = useRef<{ refs: PointRef[]; anchor?: Vec2 } | null>(null)
@@ -88,7 +87,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   }
 
   const fit = useCallback(() => {
-    const pts: Vec2[] = [...project.walls.flatMap((w) => [w.a, w.b]), ...project.rooms.flatMap((r) => r.polygon)]
+    const pts: Vec2[] = [...project.lines.flatMap((w) => [w.a, w.b]), ...project.rooms.flatMap((r) => r.polygon)]
     if (bgImg && bg) {
       pts.push(bg.offset, { x: bg.offset.x + bgImg.w / pxPerMm, y: bg.offset.y + bgImg.h / pxPerMm })
     }
@@ -134,7 +133,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
     update((p) => {
       const o = p.background?.offset ?? { x: 0, y: 0 }
       const scale = (v: Vec2) => ({ x: o.x + (v.x - o.x) * k, y: o.y + (v.y - o.y) * k })
-      p.walls.forEach((w) => ((w.a = scale(w.a)), (w.b = scale(w.b))))
+      p.lines.forEach((w) => ((w.a = scale(w.a)), (w.b = scale(w.b))))
       p.rooms.forEach((r) => (r.polygon = r.polygon.map(scale)))
       if (p.background) p.background.pxPerMm = pxPerMm / k
     })
@@ -144,7 +143,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   const deleteSelection = () => {
     if (!selection) return
     update((p) => {
-      if (selection.kind === 'wall') p.walls = p.walls.filter((w) => w.id !== selection.id)
+      if (selection.kind === 'line') p.lines = p.lines.filter((w) => w.id !== selection.id)
       else p.rooms = p.rooms.filter((r) => r.id !== selection.id)
     })
     setSelection(null)
@@ -163,8 +162,8 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
 
   const hitTest = (w: Vec2): Selection => {
     const tol = 6 / view.s
-    const wall = [...project.walls].reverse().find((x) => g.distToSegment(w, x.a, x.b) <= x.thickness / 2 + tol)
-    if (wall) return { kind: 'wall', id: wall.id }
+    const line = [...project.lines].reverse().find((x) => g.distToSegment(w, x.a, x.b) <= tol)
+    if (line) return { kind: 'line', id: line.id }
     const room = [...project.rooms].reverse().find((r) => g.pointInPolygon(w, r.polygon))
     return room ? { kind: 'room', id: room.id } : null
   }
@@ -172,10 +171,10 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   /** Handle points shown for the current selection. */
   const handles: { ref: PointRef; p: Vec2 }[] = useMemo(() => {
     if (!selection) return []
-    if (selection.kind === 'wall') {
-      const w = project.walls.find((x) => x.id === selection.id)
+    if (selection.kind === 'line') {
+      const w = project.lines.find((x) => x.id === selection.id)
       return w
-        ? (['a', 'b'] as const).map((end) => ({ ref: { kind: 'wall', id: w.id, end } as PointRef, p: w[end] }))
+        ? (['a', 'b'] as const).map((end) => ({ ref: { kind: 'line', id: w.id, end } as PointRef, p: w[end] }))
         : []
     }
     const r = project.rooms.find((x) => x.id === selection.id)
@@ -199,8 +198,8 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
         // Move every point coincident with the grabbed handle (keeps joints connected).
         const refs = allPointRefs(project).filter((r) => g.same(getPoint(project, r)!, h.p))
         let anchor: Vec2 | undefined
-        if (h.ref.kind === 'wall') {
-          const w = project.walls.find((x) => x.id === h.ref.id)!
+        if (h.ref.kind === 'line') {
+          const w = project.lines.find((x) => x.id === h.ref.id)!
           anchor = h.ref.end === 'a' ? w.b : w.a
         }
         checkpoint()
@@ -212,9 +211,9 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
     }
 
     const p = snap(raw, last, e.shiftKey)
-    if (tool === 'wall') {
+    if (tool === 'line') {
       if (last && !g.same(last, p)) {
-        update((d) => void d.walls.push({ id: newId(), a: last, b: p, thickness }))
+        update((d) => void d.lines.push({ id: newId(), a: last, b: p }))
       }
       if (draft.length > 0 && g.same(p, draft[0])) return finishDraft() // closed loop
       setDraft([...draft, p])
@@ -294,7 +293,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   /* ---------------- render ---------------- */
 
   const px = 1 / view.s // one screen pixel in world mm
-  const selWall = selection?.kind === 'wall' ? project.walls.find((w) => w.id === selection.id) : undefined
+  const selLine = selection?.kind === 'line' ? project.lines.find((w) => w.id === selection.id) : undefined
   const selRoom = selection?.kind === 'room' ? project.rooms.find((r) => r.id === selection.id) : undefined
   const last = draft.at(-1)
   const gridStep = view.s > 0.15 ? 100 : 1000
@@ -302,14 +301,14 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   return (
     <div className="editor2d">
       <div className="toolbar">
-        {(['select', 'wall', 'room', 'calibrate'] as Tool[]).map((t) => (
+        {(['select', 'line', 'room', 'calibrate'] as Tool[]).map((t) => (
           <button
             key={t}
             className={tool === t ? 'active' : ''}
             onClick={() => (setTool(t), setDraft([]))}
             title={`Shortcut: ${Object.keys(TOOL_KEYS).find((k) => TOOL_KEYS[k] === t)!.toUpperCase()}`}
           >
-            {{ select: 'Select', wall: 'Wall', room: 'Room', calibrate: 'Calibrate' }[t]}
+            {{ select: 'Select', line: 'Line', room: 'Room', calibrate: 'Calibrate' }[t]}
           </button>
         ))}
         <span className="sep" />
@@ -376,29 +375,28 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
             )
           })}
 
-          {project.walls.map((w) => (
+          {project.lines.map((w) => (
             <line
               key={w.id}
               x1={w.a.x}
               y1={w.a.y}
               x2={w.b.x}
               y2={w.b.y}
-              stroke={selWall?.id === w.id ? '#0b5cad' : '#374151'}
-              strokeOpacity={0.85}
-              strokeWidth={w.thickness}
-              strokeLinecap="square"
+              stroke={selLine?.id === w.id ? '#0b5cad' : '#111827'}
+              strokeWidth={(selLine?.id === w.id ? 3 : 2) * px}
+              strokeLinecap="round"
             />
           ))}
 
-          {selWall && (
+          {selLine && (
             <text
-              x={(selWall.a.x + selWall.b.x) / 2}
-              y={(selWall.a.y + selWall.b.y) / 2 - selWall.thickness / 2 - 6 * px}
+              x={(selLine.a.x + selLine.b.x) / 2}
+              y={(selLine.a.y + selLine.b.y) / 2 - 8 * px}
               fontSize={12 * px}
               textAnchor="middle"
               className="dim"
             >
-              {fmtLen(g.dist(selWall.a, selWall.b))}
+              {fmtLen(g.dist(selLine.a, selLine.b))}
             </text>
           )}
 
@@ -421,15 +419,6 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
               strokeDasharray={`${4 * px} ${3 * px}`}
             />
           )}
-          {draft.length > 0 && tool === 'wall' && (
-            <polyline
-              points={draft.map((p) => `${p.x},${p.y}`).join(' ')}
-              fill="none"
-              stroke="#374151"
-              strokeWidth={thickness}
-              strokeOpacity={0.5}
-            />
-          )}
           {last && cursor && (
             <>
               <line
@@ -438,8 +427,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
                 x2={cursor.x}
                 y2={cursor.y}
                 stroke={tool === 'calibrate' ? '#e11d48' : 'var(--accent)'}
-                strokeWidth={tool === 'wall' ? thickness : 2 * px}
-                strokeOpacity={tool === 'wall' ? 0.35 : 1}
+                strokeWidth={2 * px}
               />
               <text
                 x={(last.x + cursor.x) / 2}
@@ -529,14 +517,10 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
           </p>
         </section>
 
-        {tool === 'wall' && (
+        {tool === 'line' && (
           <section>
-            <h3>Wall tool</h3>
-            <label>
-              Thickness (mm)
-              <input type="number" value={thickness} step={10} onChange={(e) => setThickness(+e.target.value)} />
-            </label>
-            <p className="muted">Click to place points. Snaps to 45° and existing corners; hold Shift for free angle. Esc or double-click ends.</p>
+            <h3>Line tool</h3>
+            <p className="muted">Trace wall faces as lines. Draw both faces of a wall, so thin, piped or thick shelter walls keep their real thickness. Snaps to 45° and existing points; hold Shift for free angle. Esc or double-click ends.</p>
           </section>
         )}
 
@@ -553,22 +537,11 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
           </section>
         )}
 
-        {selWall && (
+        {selLine && (
           <section>
-            <h3>Wall</h3>
-            <p>Length: {fmtLen(g.dist(selWall.a, selWall.b))}</p>
-            <label>
-              Thickness (mm)
-              <input
-                type="number"
-                step={10}
-                value={selWall.thickness}
-                onChange={(e) =>
-                  update((p) => void (p.walls.find((w) => w.id === selWall.id)!.thickness = +e.target.value))
-                }
-              />
-            </label>
-            <button className="danger" onClick={deleteSelection}>Delete wall</button>
+            <h3>Line</h3>
+            <p>Length: {fmtLen(g.dist(selLine.a, selLine.b))}</p>
+            <button className="danger" onClick={deleteSelection}>Delete line</button>
           </section>
         )}
 
@@ -599,7 +572,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
         )}
 
         <section className="help muted">
-          V select · W wall · R room · C calibrate · Space-drag / right-drag pan · wheel zoom · Del delete · Ctrl+Z undo
+          V select · L line · R room · C calibrate · Space-drag / right-drag pan · wheel zoom · Del delete · Ctrl+Z undo
         </section>
       </aside>
     </div>

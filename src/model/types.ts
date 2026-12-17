@@ -16,11 +16,11 @@ export const ROOM_TYPES = [
 ] as const
 export type RoomType = (typeof ROOM_TYPES)[number]
 
-export interface Wall {
+/** A traced line on the plan (e.g. one face of a wall). Walls of any thickness are drawn as two lines. */
+export interface Line {
   id: string
   a: Vec2
   b: Vec2
-  thickness: number
 }
 
 export interface Room {
@@ -58,7 +58,7 @@ export interface Project {
   updatedAt: number
   ceilingHeight: number
   background: BackgroundImage | null
-  walls: Wall[]
+  lines: Line[]
   rooms: Room[]
   cabinets: PlacedItem[]
   items: PlacedItem[]
@@ -82,7 +82,7 @@ export function createProject(name: string): Project {
     updatedAt: now,
     ceilingHeight: 2600,
     background: null,
-    walls: [],
+    lines: [],
     rooms: [],
     cabinets: [],
     items: [],

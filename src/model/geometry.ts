@@ -59,14 +59,6 @@ export function distToSegment(p: Vec2, a: Vec2, b: Vec2) {
   return dist(p, { x: a.x + ab.x * t, y: a.y + ab.y * t })
 }
 
-/** The four corners of a wall drawn as a thick segment. */
-export function wallOutline(a: Vec2, b: Vec2, thickness: number): Vec2[] {
-  const d = sub(b, a)
-  const len = Math.hypot(d.x, d.y) || 1
-  const n = { x: (-d.y / len) * (thickness / 2), y: (d.x / len) * (thickness / 2) }
-  return [add(a, n), add(b, n), sub(b, n), sub(a, n)]
-}
-
 export function nearest(p: Vec2, candidates: Vec2[], maxDist: number): Vec2 | null {
   let best: Vec2 | null = null
   let bestD = maxDist
