@@ -26,6 +26,8 @@ import { useStore } from '../state/store'
 import { ROOM_COLORS } from '../editor/roomColors'
 import { useBackground } from '../editor/useBackground'
 import { wallMass } from './wallMass'
+import { OpeningMesh } from './OpeningMesh'
+import type { Opening } from '../model/openings'
 import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furniture } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { deleteImage, putImage } from '../storage/projects'
@@ -74,20 +76,24 @@ function Wall({ line, height }: { line: Line; height: number }) {
 }
 
 /** Walls: solid mass between traced faces, plus thin panels for lone lines not backed by mass. */
-function Walls({ lines, rooms, height }: { lines: Line[]; rooms: Room[]; height: number }) {
-  const rects = useMemo(() => wallMass(lines, rooms), [lines, rooms])
+function Walls({ lines, rooms, openings, height }: { lines: Line[]; rooms: Room[]; openings: Opening[]; height: number }) {
+  const rects = useMemo(() => wallMass(lines, rooms, openings), [lines, rooms, openings])
   const lone = useMemo(() => {
     const inMass = (p: Vec2) => rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)
     return lines.filter((l) => {
       const len = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1
       const n = { x: -(l.b.y - l.a.y) / len, y: (l.b.x - l.a.x) / len }
-      const m = { x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 }
-      return !inMass({ x: m.x + n.x * 40, y: m.y + n.y * 40 }) && !inMass({ x: m.x - n.x * 40, y: m.y - n.y * 40 })
+      // Lone if no sample along it borders wall mass (samples avoid door/window cut-outs).
+      return [0.1, 0.3, 0.5, 0.7, 0.9].every((k) => {
+        const m = { x: l.a.x + (l.b.x - l.a.x) * k, y: l.a.y + (l.b.y - l.a.y) * k }
+        return !inMass({ x: m.x + n.x * 40, y: m.y + n.y * 40 }) && !inMass({ x: m.x - n.x * 40, y: m.y - n.y * 40 })
+      })
     })
   }, [lines, rects])
   return (
     <>
       <WallMass rects={rects} height={height} />
+      {openings.map((o) => <OpeningMesh key={o.id} o={o} wallHeight={height} />)}
       {lone.map((l) => <Wall key={l.id} line={l} height={height} />)}
     </>
   )
@@ -565,7 +571,7 @@ export default function View3D() {
           {showPlan && <PlanImage project={project} />}
           {project.rooms.map((r) => <RoomFloor key={r.id} room={r} />)}
           {walls !== 'off' && (
-            <Walls lines={project.lines} rooms={project.rooms} height={wallHeight} />
+            <Walls lines={project.lines} rooms={project.rooms} openings={project.openings} height={wallHeight} />
           )}
           {cabinets.map((c) => (
             <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} onGrab={onGrab} />

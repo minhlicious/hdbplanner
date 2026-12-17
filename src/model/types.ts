@@ -1,3 +1,5 @@
+import type { Opening } from './openings'
+
 /** All lengths are in millimetres in plan (world) space unless noted. */
 export type Vec2 = { x: number; y: number }
 
@@ -62,6 +64,7 @@ export interface Project {
   rooms: Room[]
   cabinets: PlacedItem[]
   items: PlacedItem[]
+  openings: Opening[]
 }
 
 export interface ProjectMeta {
@@ -86,5 +89,11 @@ export function createProject(name: string): Project {
     rooms: [],
     cabinets: [],
     items: [],
+    openings: [],
   }
+}
+
+/** Fills in fields added after a project was saved. */
+export function normalizeProject(p: Project): Project {
+  return { ...p, openings: p.openings ?? [], items: p.items ?? [], cabinets: p.cabinets ?? [], lines: p.lines ?? [], rooms: p.rooms ?? [] }
 }

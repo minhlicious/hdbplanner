@@ -1,5 +1,5 @@
 import { del, get, set } from 'idb-keyval'
-import { newId, type Project, type ProjectMeta } from '../model/types'
+import { newId, normalizeProject, type Project, type ProjectMeta } from '../model/types'
 
 /**
  * Project data lives in localStorage (small JSON).
@@ -30,7 +30,7 @@ export function saveProject(p: Project): Project {
 
 export function loadProject(id: string): Project | null {
   const raw = localStorage.getItem(projectKey(id))
-  return raw ? (JSON.parse(raw) as Project) : null
+  return raw ? normalizeProject(JSON.parse(raw) as Project) : null
 }
 
 export async function deleteProject(id: string) {
@@ -118,7 +118,7 @@ export async function exportProject(p: Project): Promise<Blob> {
 export async function importProject(json: string): Promise<Project> {
   const file = JSON.parse(json) as ExportFile
   if (file.format !== 'hdbplanner' || !file.project) throw new Error('Not an HDB Planner file')
-  const p: Project = { ...file.project, id: newId() }
+  const p: Project = normalizeProject({ ...file.project, id: newId() })
   if (p.background) {
     if (file.image) {
       const blob = await (await fetch(file.image)).blob()
