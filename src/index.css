@@ -106,3 +106,6 @@ button:disabled { opacity: .5; cursor: default; }
 .sidebar .dims label { flex: 1; min-width: 0; }
 .sidebar .dims input { width: 100%; }
 .model-box { background: #f7f7f8; border: 1px solid #eee; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.version { margin-left: auto; font-size: 12px; color: #6b7280; text-decoration: none; }
+.version:hover { text-decoration: underline; }
+.version + .tabs { margin-left: 12px; }
