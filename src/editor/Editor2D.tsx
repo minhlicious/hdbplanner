@@ -52,6 +52,22 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   const [selection, setSelection] = useState<Selection>(null)
   const [roomType, setRoomType] = useState<RoomType>('Living')
   const [space, setSpace] = useState(false)
+  const [snapOn, setSnapOn] = useState(() => localStorage.getItem('hdbp:snap') !== 'off')
+  const [showKeys, setShowKeys] = useState(false)
+  const toggleSnap = () =>
+    setSnapOn((v) => {
+      localStorage.setItem('hdbp:snap', v ? 'off' : 'on')
+      return !v
+    })
+  const zoomBy = (k: number) => {
+    const r = svgRef.current!.getBoundingClientRect()
+    const mx = r.width / 2, my = r.height / 2
+    setView((v) => {
+      const s = Math.min(2, Math.max(0.005, v.s * k))
+      const f = s / v.s
+      return { s, tx: mx - (mx - v.tx) * f, ty: my - (my - v.ty) * f }
+    })
+  }
   const pan = useRef<{ x: number; y: number; view: View } | null>(null)
   const drag = useRef<{ refs: PointRef[]; anchor?: Vec2 } | null>(null)
 
@@ -77,6 +93,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
 
   /** Snap to existing points, else to 45° from `from` with 10 mm length steps. */
   const snap = (raw: Vec2, from: Vec2 | undefined, free: boolean): Vec2 => {
+      if (!snapOn) return raw
       const hit = g.nearest(raw, snapCandidates(), SNAP_PX / view.s)
       if (hit) return hit
       if (!from || free) return raw
@@ -274,8 +291,21 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
         if (e.key === 'Enter' && tool === 'room' && draft.length >= 3) return addRoom(draft)
         return draft.length ? finishDraft() : setSelection(null)
       }
+      if (e.key === 'Backspace' && draft.length) return setDraft(draft.slice(0, -1))
       if (e.key === 'Delete' || e.key === 'Backspace') return deleteSelection()
-      const t = TOOL_KEYS[e.key.toLowerCase()]
+      const key = e.key.toLowerCase()
+      if (key === 's') return toggleSnap()
+      if (key === 'f') return fit()
+      if (key === '?' || key === 'h') return setShowKeys((v) => !v)
+      if (key === '=' || key === '+') return zoomBy(1.25)
+      if (key === '-' || key === '_') return zoomBy(0.8)
+      const arrows: Record<string, [number, number]> = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] }
+      if (arrows[key]) {
+        e.preventDefault()
+        const step = e.shiftKey ? 200 : 50
+        return setView((v) => ({ ...v, tx: v.tx + arrows[key][0] * step, ty: v.ty + arrows[key][1] * step }))
+      }
+      const t = TOOL_KEYS[key]
       if (t) {
         setTool(t)
         setDraft([])
@@ -312,9 +342,14 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
           </button>
         ))}
         <span className="sep" />
-        <button onClick={undo}>Undo</button>
-        <button onClick={redo}>Redo</button>
-        <button onClick={fit}>Fit</button>
+        <button onClick={undo} title="Ctrl+Z">Undo</button>
+        <button onClick={redo} title="Ctrl+Shift+Z / Ctrl+Y">Redo</button>
+        <button onClick={fit} title="F">Fit</button>
+        <span className="sep" />
+        <button className={snapOn ? 'active' : ''} onClick={toggleSnap} title="S">
+          Snap: {snapOn ? 'on' : 'off'}
+        </button>
+        <button className="keys-btn" onClick={() => setShowKeys((v) => !v)} title="?">Shortcuts</button>
       </div>
 
       <svg
@@ -520,7 +555,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
         {tool === 'line' && (
           <section>
             <h3>Line tool</h3>
-            <p className="muted">Trace wall faces as lines. Draw both faces of a wall, so thin, piped or thick shelter walls keep their real thickness. Snaps to 45° and existing points; hold Shift for free angle. Esc or double-click ends.</p>
+            <p className="muted">Trace wall faces as lines. Draw both faces of a wall, so thin, piped or thick shelter walls keep their real thickness. Snaps to 45° and existing points (S toggles snapping; hold Shift for free angle). Esc or double-click ends.</p>
           </section>
         )}
 
@@ -571,10 +606,44 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
           </section>
         )}
 
-        <section className="help muted">
-          V select · L line · R room · C calibrate · Space-drag / right-drag pan · wheel zoom · Del delete · Ctrl+Z undo
-        </section>
+        <section className="help muted">Press ? for keyboard shortcuts.</section>
       </aside>
+
+      {showKeys && (
+        <div className="keys" onClick={() => setShowKeys(false)}>
+          <h3>Keyboard shortcuts</h3>
+          <table>
+            <tbody>
+              {SHORTCUTS.map(([k, d]) => (
+                <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }
+
+const SHORTCUTS: [string, string][] = [
+  ['V', 'Select tool'],
+  ['L', 'Line tool'],
+  ['R', 'Room tool'],
+  ['C', 'Calibrate tool'],
+  ['S', 'Toggle snapping'],
+  ['Shift (hold)', 'Free angle while drawing'],
+  ['Enter', 'Close room'],
+  ['Esc', 'Finish drawing / deselect'],
+  ['Backspace', 'Remove last point while drawing'],
+  ['Del / Backspace', 'Delete selected'],
+  ['Ctrl+Z', 'Undo'],
+  ['Ctrl+Shift+Z / Ctrl+Y', 'Redo'],
+  ['F', 'Fit to view'],
+  ['+ / −', 'Zoom in / out'],
+  ['Arrows (Shift = faster)', 'Pan'],
+  ['Space-drag / right-drag', 'Pan'],
+  ['Ctrl+S', 'Save'],
+  ['Ctrl+O', 'Projects'],
+  ['1 / 2', '2D plan / 3D view'],
+  ['? / H', 'Show / hide this list'],
+]
