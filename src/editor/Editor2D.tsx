@@ -7,11 +7,22 @@ import { isCabinet } from '../model/catalog'
 import { isFurniture } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
+import { OpeningSymbol } from './OpeningSymbol'
+import {
+  createOpening,
+  cutLinesForDoor,
+  DOOR_TYPES,
+  openingRect,
+  WINDOW_TYPES,
+  type DoorType,
+  type WindowType,
+} from '../model/openings'
+import { roomFromLines } from '../model/roomFromLines'
 import { useBackground } from './useBackground'
 import { useDetector } from './useDetector'
 
-type Tool = 'select' | 'line' | 'room' | 'calibrate'
-type Selection = { kind: 'line' | 'room'; id: string } | null
+type Tool = 'select' | 'line' | 'room' | 'door' | 'window' | 'calibrate'
+type Selection = { kind: 'line' | 'room' | 'opening'; id: string } | null
 type View = { tx: number; ty: number; s: number } // screen px = world mm * s + t
 
 /** Reference to a movable point in the project. */
@@ -19,7 +30,7 @@ type PointRef = { kind: 'line'; id: string; end: 'a' | 'b' } | { kind: 'room'; i
 
 const DEFAULT_PX_PER_MM = 0.1 // 1 image px = 10 mm until calibrated
 const SNAP_PX = 12
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', l: 'line', r: 'room', c: 'calibrate' }
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', l: 'line', r: 'room', d: 'door', w: 'window', c: 'calibrate' }
 
 function getPoint(p: Project, r: PointRef): Vec2 | undefined {
   if (r.kind === 'line') return p.lines.find((w) => w.id === r.id)?.[r.end]
@@ -55,6 +66,9 @@ export function Editor2D() {
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [roomType, setRoomType] = useState<RoomType>('Living')
+  const [doorType, setDoorType] = useState<DoorType>('single')
+  const [windowType, setWindowType] = useState<WindowType>('casement')
+  const [roomFromImage, setRoomFromImage] = useState(false)
   const [space, setSpace] = useState(false)
   const [snapOn, setSnapOn] = useState(() => localStorage.getItem('hdbp:snap') !== 'off')
   const [showKeys, setShowKeys] = useState(false)
@@ -212,6 +226,7 @@ export function Editor2D() {
       const scale = (v: Vec2) => ({ x: o.x + (v.x - o.x) * k, y: o.y + (v.y - o.y) * k })
       p.lines.forEach((w) => ((w.a = scale(w.a)), (w.b = scale(w.b))))
       p.rooms.forEach((r) => (r.polygon = r.polygon.map(scale)))
+      p.openings.forEach((o) => ((o.a = scale(o.a)), (o.b = scale(o.b)), (o.depth = Math.round(o.depth * k))))
       if (p.background) p.background.pxPerMm = pxPerMm / k
     })
     setView((v) => ({ ...v, s: v.s / k }))
@@ -221,6 +236,7 @@ export function Editor2D() {
     if (!selection) return
     update((p) => {
       if (selection.kind === 'line') p.lines = p.lines.filter((w) => w.id !== selection.id)
+      else if (selection.kind === 'opening') p.openings = p.openings.filter((o) => o.id !== selection.id)
       else p.rooms = p.rooms.filter((r) => r.id !== selection.id)
     })
     setSelection(null)
@@ -239,6 +255,8 @@ export function Editor2D() {
 
   const hitTest = (w: Vec2): Selection => {
     const tol = 6 / view.s
+    const opening = [...project.openings].reverse().find((o) => g.pointInPolygon(w, openingRect(o)) || g.distToSegment(w, o.a, o.b) <= tol)
+    if (opening) return { kind: 'opening', id: opening.id }
     const line = [...project.lines].reverse().find((x) => g.distToSegment(w, x.a, x.b) <= tol)
     if (line) return { kind: 'line', id: line.id }
     const room = [...project.rooms].reverse().find((r) => g.pointInPolygon(w, r.polygon))
@@ -295,9 +313,27 @@ export function Editor2D() {
       if (draft.length > 0 && g.same(p, draft[0])) return finishDraft() // closed loop
       setDraft([...draft, p])
     } else if (tool === 'room') {
-      if (autoRoom && detector && status === 'ready' && draft.length === 0) return void fillRoomAt(raw)
+      if (autoRoom && draft.length === 0) {
+        if (project.lines.length && !roomFromImage) {
+          const r = roomFromLines(project.lines, project.openings, raw)
+          if ('error' in r) return setDetectMsg(r.error)
+          setDetectMsg('')
+          return addRoom(r.polygon)
+        }
+        if (detector && status === 'ready') return void fillRoomAt(raw)
+      }
       if (draft.length >= 3 && g.same(p, draft[0])) return addRoom(draft)
       setDraft([...draft, p])
+    } else if (tool === 'door' || tool === 'window') {
+      if (!last) return setDraft([p])
+      if (g.dist(last, p) < 200) return setDraft([])
+      const o = createOpening(tool, tool === 'door' ? doorType : windowType, last, p, project.lines)
+      update((d) => {
+        if (o.kind === 'door') d.lines = cutLinesForDoor(d.lines, o)
+        d.openings.push(o)
+      })
+      setSelection({ kind: 'opening', id: o.id })
+      setDraft([])
     } else if (tool === 'calibrate') {
       if (last) calibrate(last, p)
       else setDraft([p])
@@ -385,6 +421,7 @@ export function Editor2D() {
 
   const px = 1 / view.s // one screen pixel in world mm
   const selLine = selection?.kind === 'line' ? project.lines.find((w) => w.id === selection.id) : undefined
+  const selOpening = selection?.kind === 'opening' ? project.openings.find((o) => o.id === selection.id) : undefined
   const selRoom = selection?.kind === 'room' ? project.rooms.find((r) => r.id === selection.id) : undefined
   const last = draft.at(-1)
   const gridStep = view.s > 0.15 ? 100 : 1000
@@ -392,14 +429,14 @@ export function Editor2D() {
   return (
     <div className="editor2d">
       <div className="toolbar">
-        {(['select', 'line', 'room', 'calibrate'] as Tool[]).map((t) => (
+        {(['select', 'line', 'room', 'door', 'window', 'calibrate'] as Tool[]).map((t) => (
           <button
             key={t}
             className={tool === t ? 'active' : ''}
             onClick={() => (setTool(t), setDraft([]))}
             title={`Shortcut: ${Object.keys(TOOL_KEYS).find((k) => TOOL_KEYS[k] === t)!.toUpperCase()}`}
           >
-            {{ select: 'Select', line: 'Line', room: 'Room', calibrate: 'Calibrate' }[t]}
+            {{ select: 'Select', line: 'Line', room: 'Room', door: 'Door', window: 'Window', calibrate: 'Calibrate' }[t]}
           </button>
         ))}
         <span className="sep" />
@@ -536,6 +573,10 @@ export function Editor2D() {
               {fmtLen(g.dist(selLine.a, selLine.b))}
             </text>
           )}
+
+          {project.openings.map((o) => (
+            <OpeningSymbol key={o.id} o={o} px={px} selected={selOpening?.id === o.id} />
+          ))}
 
           {handles.map((h, i) => (
             <circle key={i} cx={h.p.x} cy={h.p.y} r={5 * px} className="handle" strokeWidth={1.5 * px} />
@@ -733,13 +774,17 @@ export function Editor2D() {
                 {ROOM_TYPES.map((t) => <option key={t}>{t}</option>)}
               </select>
             </label>
-            {bg && (
+            <label className="check">
+              <input type="checkbox" checked={autoRoom} onChange={(e) => setAutoRoom(e.target.checked)} />
+              Click inside a room to outline it
+            </label>
+            {autoRoom && (
               <>
-                <label className="check">
-                  <input type="checkbox" checked={autoRoom} onChange={(e) => setAutoRoom(e.target.checked)} />
-                  Click inside a room to outline it
-                </label>
-                {autoRoom && (
+                <div className="seg">
+                  <button className={!roomFromImage ? 'active' : ''} onClick={() => setRoomFromImage(false)}>From lines</button>
+                  <button className={roomFromImage ? 'active' : ''} disabled={!bg} onClick={() => setRoomFromImage(true)}>From image</button>
+                </div>
+                {roomFromImage && (
                   <label>
                     Max door width (mm)
                     <input type="number" step={50} value={doorMm} onChange={(e) => setDoorMm(+e.target.value)} />
@@ -747,11 +792,91 @@ export function Editor2D() {
                 )}
               </>
             )}
+            {detectMsg && tool === 'room' && <p className="warn">{detectMsg}</p>}
             <p className="muted">
-              {autoRoom && bg
-                ? 'Openings narrower than the door width count as closed. Untick to draw corners by hand.'
-                : "Click the room's corners. Click the first point, double-click or press Enter to close."}
+              {!autoRoom
+                ? "Click the room's corners. Click the first point, double-click or press Enter to close."
+                : roomFromImage
+                  ? 'Uses the plan image. Openings narrower than the door width count as closed.'
+                  : 'Uses your traced lines. Doors count as closed, so rooms stop at doorways.'}
             </p>
+          </section>
+        )}
+
+        {(tool === 'door' || tool === 'window') && (
+          <section>
+            <h3>{tool === 'door' ? 'Door tool' : 'Window tool'}</h3>
+            <label>
+              Type
+              {tool === 'door' ? (
+                <select value={doorType} onChange={(e) => setDoorType(e.target.value as DoorType)}>
+                  {DOOR_TYPES.map((d) => <option key={d.type} value={d.type}>{d.label}</option>)}
+                </select>
+              ) : (
+                <select value={windowType} onChange={(e) => setWindowType(e.target.value as WindowType)}>
+                  {WINDOW_TYPES.map((d) => <option key={d.type} value={d.type}>{d.label}</option>)}
+                </select>
+              )}
+            </label>
+            <p className="muted">
+              Click one side of the opening, then the other, along the same wall face.
+              {tool === 'door'
+                ? ' Wall thickness comes from the wall ends; wall lines across the opening are cut and capped.'
+                : ' Wall thickness comes from the face behind it.'}
+            </p>
+          </section>
+        )}
+
+        {selOpening && (
+          <section>
+            <h3>{selOpening.kind === 'door' ? 'Door' : 'Window'}</h3>
+            <label>
+              Type
+              <select
+                value={selOpening.type}
+                onChange={(e) =>
+                  update((p) => {
+                    const o = p.openings.find((x) => x.id === selOpening.id)!
+                    o.type = e.target.value as DoorType | WindowType
+                    if (o.kind === 'window') o.sill = o.type === 'bay' ? 500 : o.sill === 500 ? 900 : o.sill
+                  })
+                }
+              >
+                {(selOpening.kind === 'door' ? DOOR_TYPES : WINDOW_TYPES).map((d) => (
+                  <option key={d.type} value={d.type}>{d.label}</option>
+                ))}
+              </select>
+            </label>
+            <p>Width: {Math.round(g.dist(selOpening.a, selOpening.b))} mm</p>
+            <div className="row dims">
+              {(['depth', 'sill', 'head'] as const)
+                .filter((k) => !(k === 'sill' && selOpening.kind === 'door'))
+                .map((k) => (
+                  <label key={k}>
+                    {{ depth: 'Wall (mm)', sill: 'Sill (mm)', head: 'Top (mm)' }[k]}
+                    <input
+                      type="number"
+                      step={10}
+                      value={selOpening[k]}
+                      onChange={(e) => update((p) => void (p.openings.find((x) => x.id === selOpening.id)![k] = +e.target.value))}
+                    />
+                  </label>
+                ))}
+            </div>
+            {selOpening.kind === 'door' && selOpening.type !== 'sliding' && (
+              <div className="row">
+                <button onClick={() => update((p) => { const o = p.openings.find((x) => x.id === selOpening.id)!; o.flipSwing = !o.flipSwing })}>Flip swing</button>
+                {selOpening.type !== 'double' && (
+                  <button onClick={() => update((p) => { const o = p.openings.find((x) => x.id === selOpening.id)!; o.flipHinge = !o.flipHinge })}>Flip hinge</button>
+                )}
+              </div>
+            )}
+            {selOpening.kind === 'window' && (
+              <button onClick={() => update((p) => { const o = p.openings.find((x) => x.id === selOpening.id)!; o.side = o.side === 1 ? -1 : 1 })}>
+                Flip to other wall face
+              </button>
+            )}
+            <button className="danger" onClick={deleteSelection}>Delete {selOpening.kind}</button>
           </section>
         )}
 
@@ -822,6 +947,8 @@ const SHORTCUTS: [string, string][] = [
   ['V', 'Select tool'],
   ['L', 'Line tool'],
   ['R', 'Room tool'],
+  ['D', 'Door tool'],
+  ['W', 'Window tool'],
   ['C', 'Calibrate tool'],
   ['S', 'Toggle snapping'],
   ['Shift (hold)', 'Free angle while drawing'],

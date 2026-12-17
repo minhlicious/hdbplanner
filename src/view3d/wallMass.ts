@@ -1,5 +1,6 @@
 import { createMask, flood, type Mask } from '../detect/mask'
 import { pointInPolygon, polygonCentroid } from '../model/geometry'
+import { frame, openingRect, type Opening } from '../model/openings'
 import type { Line, Room, Vec2 } from '../model/types'
 
 /** Axis-aligned rectangle in plan mm. */
@@ -13,7 +14,7 @@ const MAX_WALL = 900 // enclosed regions thicker than this are open space (unmar
  * outside the flat nor inside a marked room, and thin enough to be a wall.
  * Returned as merged rectangles ready to extrude.
  */
-export function wallMass(lines: Line[], rooms: Room[]): Rect[] {
+export function wallMass(lines: Line[], rooms: Room[], openings: Opening[] = []): Rect[] {
   if (!lines.length) return []
   const pts = lines.flatMap((l) => [l.a, l.b])
   const minX = Math.min(...pts.map((p) => p.x)) - 2 * CELL
@@ -46,6 +47,19 @@ export function wallMass(lines: Line[], rooms: Room[]): Rect[] {
     for (let i = 0; i < region.data.length; i++) claimed.data[i] |= region.data[i]
   }
   const mass = classifyWallRegions(claimed, barrier, MAX_WALL / CELL)
+  // Cut doors and windows out of the full-height mass; they get lintels/sills instead.
+  for (const o of openings) {
+    const r = openingRect(o)
+    const f = frame(o)
+    const xs = r.map((p) => toCell(p).x), ys = r.map((p) => toCell(p).y)
+    for (let y = Math.max(0, Math.floor(Math.min(...ys)) - 1); y <= Math.min(h - 1, Math.ceil(Math.max(...ys)) + 1); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(...xs)) - 1); x <= Math.min(w - 1, Math.ceil(Math.max(...xs)) + 1); x++) {
+        const c = { x: minX + (x + 0.5) * CELL, y: minY + (y + 0.5) * CELL }
+        const s = (c.x - o.a.x) * f.u.x + (c.y - o.a.y) * f.u.y
+        const t = (c.x - o.a.x) * f.n.x + (c.y - o.a.y) * f.n.y
+        if (s >= 0 && s <= f.width && t >= -CELL && t <= o.depth + CELL) mass.data[y * w + x] = 0
+      }
+  }
 
   return mergeRects(mass).map((r) => ({
     x0: minX + r.x0 * CELL,
