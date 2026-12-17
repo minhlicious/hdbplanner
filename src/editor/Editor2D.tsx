@@ -5,6 +5,7 @@ import { useStore } from '../state/store'
 import { deleteImage, putImage } from '../storage/projects'
 import { ROOM_COLORS } from './roomColors'
 import { useBackground } from './useBackground'
+import { useDetector } from './useDetector'
 
 type Tool = 'select' | 'line' | 'room' | 'calibrate'
 type Selection = { kind: 'line' | 'room'; id: string } | null
@@ -41,7 +42,7 @@ function allPointRefs(p: Project): PointRef[] {
 }
 const fmtLen = (mm: number) => `${(mm / 1000).toFixed(2)} m`
 
-export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] }) {
+export function Editor2D() {
   const { project, update, checkpoint, undo, redo } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -74,6 +75,57 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
   const bg = project.background
   const bgImg = useBackground(bg?.imageId)
   const pxPerMm = bg?.pxPerMm ?? DEFAULT_PX_PER_MM
+
+  /* ---------- auto-detect ---------- */
+  const [minWallPx, setMinWallPx] = useState(4)
+  const [doorMm, setDoorMm] = useState(1000)
+  const [autoRoom, setAutoRoom] = useState(true)
+  const [detected, setDetected] = useState<Vec2[][]>([]) // image px
+  const [detectMsg, setDetectMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { detector, status } = useDetector(bgImg?.url, minWallPx)
+  const offset = bg?.offset ?? { x: 0, y: 0 }
+  const toWorldFromPx = (p: Vec2): Vec2 => ({ x: offset.x + p.x / pxPerMm, y: offset.y + p.y / pxPerMm })
+  const toPx = (p: Vec2): Vec2 => ({ x: (p.x - offset.x) * pxPerMm, y: (p.y - offset.y) * pxPerMm })
+  const detectedWorld = detected.map((l) => l.map(toWorldFromPx))
+  const extraSnapPoints = detectedWorld.flat()
+  useEffect(() => setDetected([]), [bg?.imageId, minWallPx])
+
+  const runDetect = async () => {
+    if (!detector) return
+    setBusy(true)
+    try {
+      const loops = await detector.detect()
+      setDetected(loops)
+      setDetectMsg(`Found ${loops.reduce((s, l) => s + l.length, 0)} wall edges. Corners are now snap points.`)
+    } catch (e) {
+      setDetectMsg(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const acceptDetected = () => {
+    update((p) => {
+      for (const loop of detectedWorld)
+        loop.forEach((a, i) => p.lines.push({ id: newId(), a, b: loop[(i + 1) % loop.length] }))
+    })
+    setDetected([])
+    setDetectMsg('Added detected edges as lines.')
+  }
+
+  const fillRoomAt = async (world: Vec2) => {
+    if (!detector) return
+    setBusy(true)
+    try {
+      const r = await detector.room(toPx(world), doorMm * pxPerMm)
+      if ('error' in r) return setDetectMsg(r.error)
+      addRoom(r.polygon.map(toWorldFromPx))
+      setDetectMsg(r.leaked ? 'Room touched the image edge, the outline may have leaked outside. Check it.' : '')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const toWorld = useCallback(
     (e: { clientX: number; clientY: number }): Vec2 => {
@@ -146,7 +198,11 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
     const real = Number(input)
     setDraft([])
     if (!input || !(real > 0) || measured === 0) return
-    const k = real / measured
+    applyScale(real / measured)
+  }
+
+  /** Multiply all plan geometry (and the image) by k around the image origin. */
+  const applyScale = (k: number) => {
     update((p) => {
       const o = p.background?.offset ?? { x: 0, y: 0 }
       const scale = (v: Vec2) => ({ x: o.x + (v.x - o.x) * k, y: o.y + (v.y - o.y) * k })
@@ -235,6 +291,7 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
       if (draft.length > 0 && g.same(p, draft[0])) return finishDraft() // closed loop
       setDraft([...draft, p])
     } else if (tool === 'room') {
+      if (autoRoom && detector && status === 'ready' && draft.length === 0) return void fillRoomAt(raw)
       if (draft.length >= 3 && g.same(p, draft[0])) return addRoom(draft)
       setDraft([...draft, p])
     } else if (tool === 'calibrate') {
@@ -439,6 +496,16 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
             <circle key={i} cx={h.p.x} cy={h.p.y} r={5 * px} className="handle" strokeWidth={1.5 * px} />
           ))}
 
+          {detectedWorld.map((loop, i) => (
+            <polygon
+              key={`dl${i}`}
+              points={loop.map((p) => `${p.x},${p.y}`).join(' ')}
+              fill="none"
+              stroke="#e11d48"
+              strokeWidth={1.5 * px}
+              strokeDasharray={`${5 * px} ${3 * px}`}
+            />
+          ))}
           {extraSnapPoints.map((p, i) => (
             <circle key={`x${i}`} cx={p.x} cy={p.y} r={3 * px} fill="#e11d48" opacity={0.6} />
           ))}
@@ -531,9 +598,49 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
                   ? `Calibrated: 1 m = ${Math.round(bg.pxPerMm * 1000)} px`
                   : 'Not calibrated. Use Calibrate (C): click both ends of a known length.'}
               </p>
+              <button
+                disabled={!detector || status !== 'ready' || busy}
+                onClick={async () => {
+                  const input = prompt('Flat floor area in m² (from the HDB brochure, e.g. 93):')
+                  const m2 = Number(input)
+                  if (!input || !(m2 > 0) || !detector) return
+                  const px2 = await detector.footprint()
+                  if (!px2) return setDetectMsg('Could not find a closed outer wall to measure.')
+                  // New px/mm so the footprint equals the given area.
+                  const next = Math.sqrt(px2 / (m2 * 1e6))
+                  applyScale(pxPerMm / next)
+                  setDetectMsg(`Calibrated from ${m2} m² floor area. Fine-tune with Calibrate (C) if needed.`)
+                }}
+              >
+                Calibrate from flat area…
+              </button>
             </>
           )}
         </section>
+
+        {bg && (
+          <section>
+            <h3>Auto-detect</h3>
+            <label>
+              Min wall thickness: {minWallPx} px
+              <input type="range" min={1} max={30} value={minWallPx} onChange={(e) => setMinWallPx(+e.target.value)} />
+            </label>
+            <p className="muted">Raise it until text and furniture symbols disappear from the detection.</p>
+            <div className="row">
+              <button className="primary" disabled={status !== 'ready' || busy} onClick={runDetect}>
+                {status === 'loading' ? 'Preparing…' : busy ? 'Working…' : 'Detect walls'}
+              </button>
+              {detected.length > 0 && (
+                <>
+                  <button onClick={acceptDetected}>Add as lines</button>
+                  <button onClick={() => setDetected([])}>Clear</button>
+                </>
+              )}
+            </div>
+            {detectMsg && <p className="muted">{detectMsg}</p>}
+            {status === 'error' && <p className="error">Could not read the image for detection.</p>}
+          </section>
+        )}
 
         <section>
           <h3>Flat</h3>
@@ -568,7 +675,25 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
                 {ROOM_TYPES.map((t) => <option key={t}>{t}</option>)}
               </select>
             </label>
-            <p className="muted">Click the room's corners. Click the first point, double-click or press Enter to close.</p>
+            {bg && (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={autoRoom} onChange={(e) => setAutoRoom(e.target.checked)} />
+                  Click inside a room to outline it
+                </label>
+                {autoRoom && (
+                  <label>
+                    Max door width (mm)
+                    <input type="number" step={50} value={doorMm} onChange={(e) => setDoorMm(+e.target.value)} />
+                  </label>
+                )}
+              </>
+            )}
+            <p className="muted">
+              {autoRoom && bg
+                ? 'Openings narrower than the door width count as closed. Untick to draw corners by hand.'
+                : "Click the room's corners. Click the first point, double-click or press Enter to close."}
+            </p>
           </section>
         )}
 
@@ -602,6 +727,16 @@ export function Editor2D({ extraSnapPoints = [] }: { extraSnapPoints?: Vec2[] })
               </select>
             </label>
             <p>Area: {(g.polygonArea(selRoom.polygon) / 1e6).toFixed(2)} m²</p>
+            <button
+              onClick={() => {
+                const cur = g.polygonArea(selRoom.polygon) / 1e6
+                const input = prompt('Real area of this room in m² (rescales the whole plan):', cur.toFixed(2))
+                const real = Number(input)
+                if (input && real > 0 && cur > 0) applyScale(Math.sqrt(real / cur))
+              }}
+            >
+              Calibrate from this room's area…
+            </button>
             <button className="danger" onClick={deleteSelection}>Delete room</button>
           </section>
         )}
