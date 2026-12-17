@@ -58,6 +58,7 @@ export function Editor2D() {
   const [space, setSpace] = useState(false)
   const [snapOn, setSnapOn] = useState(() => localStorage.getItem('hdbp:snap') !== 'off')
   const [showKeys, setShowKeys] = useState(false)
+  const [lineWidth, setLineWidth] = useState(() => Number(localStorage.getItem('hdbp:lineWidth')) || 4)
   const toggleSnap = () =>
     setSnapOn((v) => {
       localStorage.setItem('hdbp:snap', v ? 'off' : 'on')
@@ -497,6 +498,20 @@ export function Editor2D() {
             />
           ))}
 
+          {/* White halo under each line keeps it readable over dark or grey scans. */}
+          {project.lines.map((w) => (
+            <line
+              key={`h${w.id}`}
+              x1={w.a.x}
+              y1={w.a.y}
+              x2={w.b.x}
+              y2={w.b.y}
+              stroke="#fff"
+              strokeOpacity={0.9}
+              strokeWidth={(lineWidth + 3 + (selLine?.id === w.id ? 2 : 0)) * px}
+              strokeLinecap="round"
+            />
+          ))}
           {project.lines.map((w) => (
             <line
               key={w.id}
@@ -504,8 +519,8 @@ export function Editor2D() {
               y1={w.a.y}
               x2={w.b.x}
               y2={w.b.y}
-              stroke={selLine?.id === w.id ? '#0b5cad' : '#111827'}
-              strokeWidth={(selLine?.id === w.id ? 3 : 2) * px}
+              stroke={selLine?.id === w.id ? '#f97316' : '#1d4ed8'}
+              strokeWidth={(lineWidth + (selLine?.id === w.id ? 2 : 0)) * px}
               strokeLinecap="round"
             />
           ))}
@@ -692,6 +707,19 @@ export function Editor2D() {
         {tool === 'line' && (
           <section>
             <h3>Line tool</h3>
+            <label>
+              Line thickness on screen: {lineWidth} px
+              <input
+                type="range"
+                min={1}
+                max={10}
+                value={lineWidth}
+                onChange={(e) => {
+                  setLineWidth(+e.target.value)
+                  localStorage.setItem('hdbp:lineWidth', e.target.value)
+                }}
+              />
+            </label>
             <p className="muted">Trace wall faces as lines. Draw both faces of a wall, so thin, piped or thick shelter walls keep their real thickness. Snaps to 45° and existing points (S toggles snapping; hold Shift for free angle). Esc or double-click ends.</p>
           </section>
         )}
