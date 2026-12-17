@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './state/store'
 import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
+
+const View3D = lazy(() => import('./view3d/View3D'))
 
 type View = '2d' | '3d'
 
@@ -57,7 +59,13 @@ export default function App() {
         </nav>
       </header>
       <main className="workspace editor">
-        {view === '2d' ? <Editor2D key={project.id} /> : <p className="muted placeholder">3D view (step 4)</p>}
+        {view === '2d' ? (
+          <Editor2D key={project.id} />
+        ) : (
+          <Suspense fallback={<p className="muted placeholder">Loading 3D…</p>}>
+            <View3D key={project.id} />
+          </Suspense>
+        )}
       </main>
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
     </div>

@@ -3,6 +3,8 @@ import * as g from '../model/geometry'
 import { newId, ROOM_TYPES, type Project, type RoomType, type Vec2 } from '../model/types'
 import { useStore } from '../state/store'
 import { deleteImage, putImage } from '../storage/projects'
+import { isCabinet } from '../model/catalog'
+import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
 import { useBackground } from './useBackground'
 import { useDetector } from './useDetector'
@@ -466,6 +468,19 @@ export function Editor2D() {
               </g>
             )
           })}
+
+          {project.cabinets.filter(isCabinet).map((c) => (
+            <polygon
+              key={c.id}
+              points={footprint(c).map((p) => `${p.x},${p.y}`).join(' ')}
+              fill={c.props.category === 'wall' ? 'none' : '#fff'}
+              fillOpacity={0.8}
+              stroke="#6b7280"
+              strokeWidth={1.2 * px}
+              strokeDasharray={c.props.category === 'wall' ? `${4 * px} ${3 * px}` : undefined}
+              style={{ pointerEvents: 'none' }}
+            />
+          ))}
 
           {project.lines.map((w) => (
             <line
