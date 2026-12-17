@@ -1,0 +1,90 @@
+/** All lengths are in millimetres in plan (world) space unless noted. */
+export type Vec2 = { x: number; y: number }
+
+export const ROOM_TYPES = [
+  'Living',
+  'Dining',
+  'Kitchen',
+  'Master Bedroom',
+  'Bedroom',
+  'Bathroom/WC',
+  'Household Shelter',
+  'Service Yard',
+  'Utility',
+  'Store',
+  'Balcony/Corridor',
+] as const
+export type RoomType = (typeof ROOM_TYPES)[number]
+
+export interface Wall {
+  id: string
+  a: Vec2
+  b: Vec2
+  thickness: number
+}
+
+export interface Room {
+  id: string
+  type: RoomType
+  name: string
+  polygon: Vec2[]
+}
+
+/** Placed objects (cabinets, furniture) — filled in by later steps. */
+export interface PlacedItem {
+  id: string
+  kind: string
+  position: Vec2
+  elevation: number
+  rotation: number
+  size: { w: number; d: number; h: number }
+  props?: Record<string, unknown>
+}
+
+export interface BackgroundImage {
+  /** Key of the image blob in IndexedDB. */
+  imageId: string
+  /** Image pixels per millimetre, set by calibration. null = not calibrated. */
+  pxPerMm: number | null
+  offset: Vec2
+  opacity: number
+}
+
+export interface Project {
+  schemaVersion: 1
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  ceilingHeight: number
+  background: BackgroundImage | null
+  walls: Wall[]
+  rooms: Room[]
+  cabinets: PlacedItem[]
+  items: PlacedItem[]
+}
+
+export interface ProjectMeta {
+  id: string
+  name: string
+  updatedAt: number
+}
+
+export const newId = () => crypto.randomUUID()
+
+export function createProject(name: string): Project {
+  const now = Date.now()
+  return {
+    schemaVersion: 1,
+    id: newId(),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    ceilingHeight: 2600,
+    background: null,
+    walls: [],
+    rooms: [],
+    cabinets: [],
+    items: [],
+  }
+}

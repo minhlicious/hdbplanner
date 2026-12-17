@@ -1,0 +1,46 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  color: #1d1d1f;
+  background: #f4f5f7;
+  --accent: #0b5cad;
+  --border: #d6d9de;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 1024px; }
+button {
+  font: inherit; padding: 6px 12px; border: 1px solid var(--border);
+  background: #fff; border-radius: 6px; cursor: pointer;
+}
+button:hover { background: #eef1f5; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: #b3261e; }
+button.link { border: none; background: none; color: var(--accent); padding: 0; }
+.muted { color: #6b7280; }
+.error { color: #b3261e; }
+
+.app { display: flex; flex-direction: column; height: 100vh; }
+.topbar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: #fff; border-bottom: 1px solid var(--border);
+}
+.brand { margin-right: 8px; }
+.name { font: inherit; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; width: 220px; }
+.name:hover, .name:focus { border-color: var(--border); }
+.tabs { margin-left: auto; display: flex; }
+.tabs button { border-radius: 0; }
+.tabs button:first-child { border-radius: 6px 0 0 6px; }
+.tabs button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.tabs button.active { background: #e3edf8; color: var(--accent); }
+.workspace { flex: 1; position: relative; display: grid; place-items: center; }
+
+.backdrop { position: fixed; inset: 0; background: #0006; display: grid; place-items: center; }
+.dialog { background: #fff; border-radius: 10px; padding: 16px 20px; width: 760px; max-height: 80vh; overflow: auto; }
+.dialog header { display: flex; justify-content: space-between; align-items: center; }
+.dialog h2 { margin: 0; font-size: 18px; }
+.dialog .row { display: flex; gap: 8px; margin: 12px 0; }
+.dialog table { width: 100%; border-collapse: collapse; }
+.dialog td { padding: 8px 4px; border-top: 1px solid #eee; }
+.dialog tr.current td { background: #f2f7fd; }
+.dialog .actions { text-align: right; white-space: nowrap; }
+.dialog .actions button { margin-left: 4px; padding: 4px 8px; }
