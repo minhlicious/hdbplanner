@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './state/store'
 import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
+import { HelpDialog, HELP_SEEN_KEY } from './ui/HelpDialog'
+import { Kbd } from './ui/Kbd'
 
 const View3D = lazy(() => import('./view3d/View3D'))
 
@@ -11,6 +13,12 @@ export default function App() {
   const { project, dirty, save, update } = useStore()
   const [showProjects, setShowProjects] = useState(false)
   const [view, setView] = useState<View>('2d')
+  // Open the manual once on the first visit.
+  const [showHelp, setShowHelp] = useState(() => !localStorage.getItem(HELP_SEEN_KEY))
+  const closeHelp = () => {
+    localStorage.setItem(HELP_SEEN_KEY, '1')
+    setShowHelp(false)
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,10 +30,11 @@ export default function App() {
       } else if (mod && k === 'o') {
         e.preventDefault()
         setShowProjects(true)
-      } else if (!mod && (k === '1' || k === '2')) {
+      } else if (!mod) {
         const el = e.target as HTMLElement
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return
-        setView(k === '1' ? '2d' : '3d')
+        if (k === '1' || k === '2') setView(k === '1' ? '2d' : '3d')
+        else if (k === '?' || k === 'h') setShowHelp(true)
       }
     }
     const onUnload = (e: BeforeUnloadEvent) => {
@@ -49,10 +58,11 @@ export default function App() {
           onChange={(e) => update((p) => void (p.name = e.target.value))}
           aria-label="Project name"
         />
-        <button className="primary" onClick={save} title="Ctrl+S">
-          Save{dirty ? ' •' : ''}
+        <button className="primary" onClick={save} title="Save (Ctrl+S)">
+          Save{dirty ? ' •' : ''} <Kbd k="Ctrl+S" />
         </button>
-        <button onClick={() => setShowProjects(true)} title="Ctrl+O">Projects…</button>
+        <button onClick={() => setShowProjects(true)} title="Projects (Ctrl+O)">Projects… <Kbd k="Ctrl+O" /></button>
+        <button onClick={() => setShowHelp(true)} title="? or H">Help <Kbd k="?" /></button>
         <a
           className="version"
           href={`https://github.com/minhlicious/hdbplanner/commit/${__BUILD_COMMIT__}`}
@@ -63,8 +73,8 @@ export default function App() {
           Updated {new Date(__BUILD_TIME__).toLocaleString('en-SG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Singapore' })} · {__BUILD_COMMIT__}
         </a>
         <nav className="tabs">
-          <button className={view === '2d' ? 'active' : ''} onClick={() => setView('2d')} title="1">2D plan</button>
-          <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="2">3D view</button>
+          <button className={view === '2d' ? 'active' : ''} onClick={() => setView('2d')} title="2D plan (1)">2D plan <Kbd k="1" /></button>
+          <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="3D view (2)">3D view <Kbd k="2" /></button>
         </nav>
       </header>
       <main className="workspace editor">
@@ -77,6 +87,7 @@ export default function App() {
         )}
       </main>
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
+      {showHelp && <HelpDialog onClose={closeHelp} />}
     </div>
   )
 }

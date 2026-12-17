@@ -7,6 +7,7 @@ import { isCabinet } from '../model/catalog'
 import { isFurniture } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
+import { Kbd } from '../ui/Kbd'
 import { OpeningSymbol } from './OpeningSymbol'
 import {
   createOpening,
@@ -31,6 +32,8 @@ type PointRef = { kind: 'line'; id: string; end: 'a' | 'b' } | { kind: 'room'; i
 const DEFAULT_PX_PER_MM = 0.1 // 1 image px = 10 mm until calibrated
 const SNAP_PX = 12
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', l: 'line', r: 'room', d: 'door', w: 'window', c: 'calibrate' }
+const TOOL_LABELS: Record<Tool, string> = { select: 'Select', line: 'Line', room: 'Room', door: 'Door', window: 'Window', calibrate: 'Calibrate' }
+const toolKey = (t: Tool) => Object.keys(TOOL_KEYS).find((k) => TOOL_KEYS[k] === t)!.toUpperCase()
 
 function getPoint(p: Project, r: PointRef): Vec2 | undefined {
   if (r.kind === 'line') return p.lines.find((w) => w.id === r.id)?.[r.end]
@@ -71,7 +74,6 @@ export function Editor2D() {
   const [roomFromImage, setRoomFromImage] = useState(false)
   const [space, setSpace] = useState(false)
   const [snapOn, setSnapOn] = useState(() => localStorage.getItem('hdbp:snap') !== 'off')
-  const [showKeys, setShowKeys] = useState(false)
   const [lineWidth, setLineWidth] = useState(() => Number(localStorage.getItem('hdbp:lineWidth')) || 4)
   const toggleSnap = () =>
     setSnapOn((v) => {
@@ -393,7 +395,6 @@ export function Editor2D() {
       const key = e.key.toLowerCase()
       if (key === 's') return toggleSnap()
       if (key === 'f') return fit()
-      if (key === '?' || key === 'h') return setShowKeys((v) => !v)
       if (key === '=' || key === '+') return zoomBy(1.25)
       if (key === '-' || key === '_') return zoomBy(0.8)
       const arrows: Record<string, [number, number]> = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] }
@@ -434,20 +435,19 @@ export function Editor2D() {
             key={t}
             className={tool === t ? 'active' : ''}
             onClick={() => (setTool(t), setDraft([]))}
-            title={`Shortcut: ${Object.keys(TOOL_KEYS).find((k) => TOOL_KEYS[k] === t)!.toUpperCase()}`}
+            title={`${TOOL_LABELS[t]} (${toolKey(t)})`}
           >
-            {{ select: 'Select', line: 'Line', room: 'Room', door: 'Door', window: 'Window', calibrate: 'Calibrate' }[t]}
+            {TOOL_LABELS[t]} <Kbd k={toolKey(t)} />
           </button>
         ))}
         <span className="sep" />
-        <button onClick={undo} title="Ctrl+Z">Undo</button>
-        <button onClick={redo} title="Ctrl+Shift+Z / Ctrl+Y">Redo</button>
-        <button onClick={fit} title="F">Fit</button>
+        <button onClick={undo} title="Undo (Ctrl+Z)">Undo <Kbd k="Ctrl+Z" /></button>
+        <button onClick={redo} title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo <Kbd k="Ctrl+Y" /></button>
+        <button onClick={fit} title="Fit to view (F)">Fit <Kbd k="F" /></button>
         <span className="sep" />
-        <button className={snapOn ? 'active' : ''} onClick={toggleSnap} title="S">
-          Snap: {snapOn ? 'on' : 'off'}
+        <button className={snapOn ? 'active' : ''} onClick={toggleSnap} title="Toggle snapping (S)">
+          Snap: {snapOn ? 'on' : 'off'} <Kbd k="S" />
         </button>
-        <button className="keys-btn" onClick={() => setShowKeys((v) => !v)} title="?">Shortcuts</button>
       </div>
 
       <svg
@@ -876,7 +876,7 @@ export function Editor2D() {
                 Flip to other wall face
               </button>
             )}
-            <button className="danger" onClick={deleteSelection}>Delete {selOpening.kind}</button>
+            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete {selOpening.kind} <Kbd k="Del" /></button>
           </section>
         )}
 
@@ -884,7 +884,7 @@ export function Editor2D() {
           <section>
             <h3>Line</h3>
             <p>Length: {fmtLen(g.dist(selLine.a, selLine.b))}</p>
-            <button className="danger" onClick={deleteSelection}>Delete line</button>
+            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete line <Kbd k="Del" /></button>
           </section>
         )}
 
@@ -920,50 +920,14 @@ export function Editor2D() {
             >
               Calibrate from this room's area…
             </button>
-            <button className="danger" onClick={deleteSelection}>Delete room</button>
+            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete room <Kbd k="Del" /></button>
           </section>
         )}
 
-        <section className="help muted">Press ? for keyboard shortcuts.</section>
+        <section className="help muted">Press ? for help and keyboard shortcuts.</section>
       </aside>
 
-      {showKeys && (
-        <div className="keys" onClick={() => setShowKeys(false)}>
-          <h3>Keyboard shortcuts</h3>
-          <table>
-            <tbody>
-              {SHORTCUTS.map(([k, d]) => (
-                <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }
 
-const SHORTCUTS: [string, string][] = [
-  ['V', 'Select tool'],
-  ['L', 'Line tool'],
-  ['R', 'Room tool'],
-  ['D', 'Door tool'],
-  ['W', 'Window tool'],
-  ['C', 'Calibrate tool'],
-  ['S', 'Toggle snapping'],
-  ['Shift (hold)', 'Free angle while drawing'],
-  ['Enter', 'Close room'],
-  ['Esc', 'Finish drawing / deselect'],
-  ['Backspace', 'Remove last point while drawing'],
-  ['Del / Backspace', 'Delete selected'],
-  ['Ctrl+Z', 'Undo'],
-  ['Ctrl+Shift+Z / Ctrl+Y', 'Redo'],
-  ['F', 'Fit to view'],
-  ['+ / −', 'Zoom in / out'],
-  ['Arrows (Shift = faster)', 'Pan'],
-  ['Space-drag / right-drag', 'Pan'],
-  ['Ctrl+S', 'Save'],
-  ['Ctrl+O', 'Projects'],
-  ['1 / 2', '2D plan / 3D view'],
-  ['? / H', 'Show / hide this list'],
-]
