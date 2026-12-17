@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './state/store'
+import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
 
 type View = '2d' | '3d'
@@ -46,10 +47,8 @@ export default function App() {
           <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D view</button>
         </nav>
       </header>
-      <main className="workspace">
-        <p className="muted placeholder">
-          {view === '2d' ? '2D floor plan editor (step 2)' : '3D view (step 4)'}
-        </p>
+      <main className="workspace editor">
+        {view === '2d' ? <Editor2D key={project.id} /> : <p className="muted placeholder">3D view (step 4)</p>}
       </main>
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
     </div>
