@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react'
+
+export const HELP_SEEN_KEY = 'hdbp:helpSeen'
+
+type Section = { id: string; title: string; body: React.ReactNode }
+
+const K = ({ children }: { children: string }) => <kbd>{children}</kbd>
+
+const SECTIONS: Section[] = [
+  {
+    id: 'start',
+    title: 'Getting started',
+    body: (
+      <>
+        <p>HDB Planner turns a floor plan image into a 2D plan and a 3D model you can fit cabinets and furniture into. Everything stays in your browser.</p>
+        <ol>
+          <li><b>Import</b> your floor plan image (2D plan, right panel).</li>
+          <li><b>Calibrate</b> so the plan is to scale.</li>
+          <li><b>Trace</b> the walls as lines, by hand or with Detect walls.</li>
+          <li>Mark <b>rooms</b>, then add <b>doors</b> and <b>windows</b>.</li>
+          <li>Switch to <b>3D view</b> (<K>2</K>) to place IKEA-sized cabinets and furniture.</li>
+          <li><b>Save</b> (<K>Ctrl+S</K>). Use Projects (<K>Ctrl+O</K>) to keep several flats.</li>
+        </ol>
+      </>
+    ),
+  },
+  {
+    id: 'import',
+    title: 'Import and calibrate',
+    body: (
+      <>
+        <p>Click <b>Import image…</b> in the right panel and pick a PNG or JPG of the plan. Use the opacity slider to fade it behind your lines.</p>
+        <p><b>Calibrate</b> (<K>C</K>): click both ends of something whose length you know, such as a dimension on the plan, then type its length in mm.</p>
+        <p>Or use <b>Calibrate from flat area…</b> and type the floor area from the HDB brochure (for example 93 m²). Fine-tune with Calibrate afterwards if needed.</p>
+      </>
+    ),
+  },
+  {
+    id: 'trace',
+    title: 'Trace walls',
+    body: (
+      <>
+        <p><b>Line tool</b> (<K>L</K>): click to start, click to add points, <K>Esc</K> to finish. Lines snap to 45° and to existing points. Hold <K>Shift</K> for a free angle, or press <K>S</K> to turn snapping off.</p>
+        <p>Trace both faces of each wall. Walls are lines only, so thin walls, pipe boxes and thick shelter walls keep their real thickness.</p>
+        <p><b>Detect walls</b> (after importing an image) finds wall outlines for you. Raise <i>Min wall thickness</i> until text and furniture symbols drop out, then click <b>Add as lines</b> and tidy up by hand.</p>
+        <p><b>Select</b> (<K>V</K>): click a line to select it, drag its ends to adjust, <K>Del</K> to remove.</p>
+      </>
+    ),
+  },
+  {
+    id: 'rooms',
+    title: 'Rooms',
+    body: (
+      <>
+        <p><b>Room tool</b> (<K>R</K>): pick the room type (kitchen, living, bedroom, toilet, shelter and so on).</p>
+        <p>With <i>Click inside a room to outline it</i> ticked, click inside a room. <b>From lines</b> uses your traced lines, and doors count as closed, so add doors first. <b>From image</b> reads the plan image instead.</p>
+        <p>Untick it to draw a room by hand: click each corner, then click the first point, double-click or press <K>Enter</K>.</p>
+      </>
+    ),
+  },
+  {
+    id: 'openings',
+    title: 'Doors and windows',
+    body: (
+      <>
+        <p><b>Door tool</b> (<K>D</K>): pick a type (single, double, sliding, shelter) and click the two wall ends on either side of the doorway. The wall thickness is read from the wall ends, and any wall line across the doorway is cut.</p>
+        <p><b>Window tool</b> (<K>W</K>): pick a type (casement, sliding, bay) and click two points along a wall face. It snaps onto the wall and reads the thickness from the face behind.</p>
+        <p>Select a door or window to change its type, sill and head height, flip its swing or hinge, or move a window to the other wall face.</p>
+      </>
+    ),
+  },
+  {
+    id: '3d',
+    title: '3D, cabinets and furniture',
+    body: (
+      <>
+        <p>Switch with <K>1</K> (2D plan) and <K>2</K> (3D view). Drag to orbit, right-drag to pan, scroll to zoom. <b>3D</b> and <b>Top</b> reset the camera.</p>
+        <p><b>Cabinets</b> are sized to IKEA SG METOD and PAX frames, so their organisers fit. Pick a width and click Add.</p>
+        <p><b>Furniture</b> adds appliances and furniture as boxes. You can swap any box for a free .glb model.</p>
+        <p>Drag an item to move it; it snaps to walls and neighbours (hold <K>Shift</K> to place freely). <K>R</K> rotates, <K>D</K> duplicates, <K>Del</K> deletes. <K>W</K> cycles walls between full, low and off.</p>
+      </>
+    ),
+  },
+  {
+    id: 'save',
+    title: 'Saving and projects',
+    body: (
+      <>
+        <p><b>Save</b> (<K>Ctrl+S</K>) stores the project in this browser. A dot on the Save button means unsaved changes.</p>
+        <p><b>Projects…</b> (<K>Ctrl+O</K>) lets you create, open, rename, duplicate, delete, export and import projects. Export a file to back up or move a project to another computer, because clearing browser data deletes saved projects.</p>
+      </>
+    ),
+  },
+  {
+    id: 'keys',
+    title: 'Keyboard shortcuts',
+    body: (
+      <>
+        <h4>Everywhere</h4>
+        <KeyTable rows={[
+          ['Ctrl+S', 'Save'], ['Ctrl+O', 'Projects'], ['1 / 2', '2D plan / 3D view'],
+          ['Ctrl+Z', 'Undo'], ['Ctrl+Shift+Z / Ctrl+Y', 'Redo'], ['? / H', 'Open or close this help'],
+        ]} />
+        <h4>2D plan</h4>
+        <KeyTable rows={[
+          ['V', 'Select tool'], ['L', 'Line tool'], ['R', 'Room tool'], ['D', 'Door tool'], ['W', 'Window tool'], ['C', 'Calibrate tool'],
+          ['S', 'Toggle snapping'], ['Shift (hold)', 'Free angle while drawing'], ['Enter', 'Close room'],
+          ['Esc', 'Finish drawing / deselect'], ['Backspace', 'Remove last point while drawing'], ['Del / Backspace', 'Delete selected'],
+          ['F', 'Fit to view'], ['+ / −', 'Zoom in / out'], ['Arrows (Shift = faster)', 'Pan'], ['Space-drag / right-drag', 'Pan'],
+        ]} />
+        <h4>3D view</h4>
+        <KeyTable rows={[
+          ['R', 'Rotate selected 90°'], ['D', 'Duplicate selected'], ['Del / Backspace', 'Delete selected'],
+          ['Esc', 'Deselect'], ['W', 'Walls: full / low / off'], ['Shift (hold)', 'Place freely, no snapping'],
+        ]} />
+      </>
+    ),
+  },
+]
+
+function KeyTable({ rows }: { rows: [string, string][] }) {
+  return (
+    <table className="keytable">
+      <tbody>
+        {rows.map(([k, d]) => (
+          <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export function HelpDialog({ onClose, initial = 'start' }: { onClose: () => void; initial?: string }) {
+  const [active, setActive] = useState(initial)
+  const section = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0]
+
+  // While open, keys only close the dialog; they don't reach the editors behind it.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) return
+      e.stopPropagation()
+      const k = e.key.toLowerCase()
+      if (k === 'escape' || k === '?' || k === 'h') onClose()
+    }
+    window.addEventListener('keydown', down, true)
+    return () => window.removeEventListener('keydown', down, true)
+  }, [onClose])
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="dialog help-dialog" role="dialog" aria-label="Help" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>How to use HDB Planner</h2>
+          <button onClick={onClose}>Close <kbd className="hint">Esc</kbd></button>
+        </header>
+        <div className="help-body">
+          <nav>
+            {SECTIONS.map((s) => (
+              <button key={s.id} className={s.id === section.id ? 'active' : ''} onClick={() => setActive(s.id)}>
+                {s.title}
+              </button>
+            ))}
+          </nav>
+          <article>
+            <h3>{section.title}</h3>
+            {section.body}
+          </article>
+        </div>
+      </div>
+    </div>
+  )
+}

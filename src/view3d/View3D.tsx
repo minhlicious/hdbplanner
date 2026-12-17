@@ -32,6 +32,7 @@ import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furnitur
 import { footprint } from '../model/placement'
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
+import { Kbd } from '../ui/Kbd'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -528,9 +529,9 @@ export default function View3D() {
 
       <div className="stage">
         <div className="stage-tools">
-          <span>Walls:</span>
+          <span title="W cycles full, low and off">Walls <Kbd k="W" />:</span>
           {(['full', 'low', 'off'] as WallMode[]).map((m) => (
-            <button key={m} className={walls === m ? 'active' : ''} onClick={() => setWalls(m)}>
+            <button key={m} className={walls === m ? 'active' : ''} onClick={() => setWalls(m)} title="Cycle with W">
               {m[0].toUpperCase() + m.slice(1)}
             </button>
           ))}
@@ -655,9 +656,9 @@ export default function View3D() {
                 ` · on ${LEG_HEIGHT} mm legs`}
             </p>
             <div className="row">
-              <button onClick={rotate}>Rotate 90°</button>
-              <button onClick={duplicate}>Duplicate</button>
-              <button className="danger" onClick={remove}>Delete</button>
+              <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
+              <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
+              <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
             </div>
           </section>
         ) : selectedF ? (
@@ -725,9 +726,9 @@ export default function View3D() {
               {notice && <p className="muted small">{notice}</p>}
             </div>
             <div className="row">
-              <button onClick={rotate}>Rotate 90°</button>
-              <button onClick={duplicate}>Duplicate</button>
-              <button className="danger" onClick={remove}>Delete</button>
+              <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
+              <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
+              <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
             </div>
           </section>
         ) : (
