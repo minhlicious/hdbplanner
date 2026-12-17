@@ -1,4 +1,4 @@
-import { createMask, flood, open, type Mask } from '../detect/mask'
+import { createMask, flood, type Mask } from '../detect/mask'
 import { pointInPolygon, polygonCentroid } from '../model/geometry'
 import type { Line, Room, Vec2 } from '../model/types'
 
@@ -6,7 +6,7 @@ import type { Line, Room, Vec2 } from '../model/types'
 export type Rect = { x0: number; y0: number; x1: number; y1: number }
 
 const CELL = 20 // mm per grid cell
-const MAX_WALL = 450 // regions thicker than this are open space, not wall
+const MAX_WALL = 900 // enclosed regions thicker than this are open space (unmarked rooms), not wall
 
 /**
  * Solid wall regions implied by traced lines: space enclosed by lines that is neither
@@ -45,12 +45,7 @@ export function wallMass(lines: Line[], rooms: Room[]): Rect[] {
     const region = flood(free, Math.floor(c.x), Math.floor(c.y))
     for (let i = 0; i < region.data.length; i++) claimed.data[i] |= region.data[i]
   }
-  let mass: Mask = createMask(w, h)
-  for (let i = 0; i < mass.data.length; i++) mass.data[i] = claimed.data[i] ? 0 : 1
-  // Remove wide unclaimed areas (unmarked rooms); keep thin wall strips.
-  const wide = open(mass, Math.floor(MAX_WALL / CELL / 2))
-  for (let i = 0; i < mass.data.length; i++) if (wide.data[i]) mass.data[i] = 0
-  mass = open(mass, 0)
+  const mass = classifyWallRegions(claimed, barrier, MAX_WALL / CELL)
 
   return mergeRects(mass).map((r) => ({
     x0: minX + r.x0 * CELL,
@@ -58,6 +53,82 @@ export function wallMass(lines: Line[], rooms: Room[]): Rect[] {
     x1: minX + r.x1 * CELL,
     y1: minY + r.y1 * CELL,
   }))
+}
+
+/**
+ * Unclaimed space splits into enclosed regions. A region is wall if its thickest point
+ * (twice its largest inscribed radius) is at most maxThick cells. Whole regions are kept or
+ * dropped, so thick blocks and T-junctions stay intact.
+ */
+function classifyWallRegions(claimed: Mask, barrier: Mask, maxThick: number): Mask {
+  const { w, h } = claimed
+  const n = w * h
+  const dist = chamferDistance(claimed)
+  const label = new Int32Array(n).fill(-1)
+  const out = createMask(w, h)
+  const stack: number[] = []
+  const members: number[] = []
+  for (let start = 0; start < n; start++) {
+    if (claimed.data[start] || label[start] >= 0) continue
+    // Region = unclaimed cells, 4-connected. Barrier cells belong to whatever they touch.
+    members.length = 0
+    stack.push(start)
+    label[start] = start
+    let maxD = 0
+    let hasOpen = false
+    while (stack.length) {
+      const i = stack.pop()!
+      members.push(i)
+      if (!barrier.data[i]) hasOpen = true
+      if (dist[i] > maxD) maxD = dist[i]
+      const x = i % w
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n || claimed.data[j] || label[j] >= 0) continue
+        label[j] = start
+        stack.push(j)
+      }
+    }
+    // dist is in cells to the nearest claimed cell; thickness ≈ 2 × max distance.
+    const keep = !hasOpen || 2 * maxD <= maxThick
+    if (keep) for (const i of members) out.data[i] = 1
+  }
+  return out
+}
+
+/** Approximate Euclidean distance (in cells) from each cell to the nearest set cell of `m`. */
+function chamferDistance(m: Mask): Float32Array {
+  const { w, h } = m
+  const INF = 1e9
+  const d = new Float32Array(w * h)
+  for (let i = 0; i < d.length; i++) d[i] = m.data[i] ? 0 : INF
+  const D = 1, DD = Math.SQRT2
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      if (!d[i]) continue
+      let v = d[i]
+      if (x > 0) v = Math.min(v, d[i - 1] + D)
+      if (y > 0) {
+        v = Math.min(v, d[i - w] + D)
+        if (x > 0) v = Math.min(v, d[i - w - 1] + DD)
+        if (x < w - 1) v = Math.min(v, d[i - w + 1] + DD)
+      }
+      d[i] = v
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x
+      if (!d[i]) continue
+      let v = d[i]
+      if (x < w - 1) v = Math.min(v, d[i + 1] + D)
+      if (y < h - 1) {
+        v = Math.min(v, d[i + w] + D)
+        if (x < w - 1) v = Math.min(v, d[i + w + 1] + DD)
+        if (x > 0) v = Math.min(v, d[i + w - 1] + DD)
+      }
+      d[i] = v
+    }
+  return d
 }
 
 function interiorPoint(poly: Vec2[]): Vec2 | null {
