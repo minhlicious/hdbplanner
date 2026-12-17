@@ -53,6 +53,15 @@ export default function App() {
           Save{dirty ? ' •' : ''}
         </button>
         <button onClick={() => setShowProjects(true)} title="Ctrl+O">Projects…</button>
+        <a
+          className="version"
+          href={`https://github.com/minhlicious/hdbplanner/commit/${__BUILD_COMMIT__}`}
+          target="_blank"
+          rel="noreferrer"
+          title={`Built ${__BUILD_TIME__}`}
+        >
+          Updated {new Date(__BUILD_TIME__).toLocaleString('en-SG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Singapore' })} · {__BUILD_COMMIT__}
+        </a>
         <nav className="tabs">
           <button className={view === '2d' ? 'active' : ''} onClick={() => setView('2d')} title="1">2D plan</button>
           <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="2">3D view</button>
