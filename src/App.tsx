@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './state/store'
+import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
 
 type View = '2d' | '3d'
@@ -11,9 +12,18 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      const mod = e.ctrlKey || e.metaKey
+      const k = e.key.toLowerCase()
+      if (mod && k === 's') {
         e.preventDefault()
         useStore.getState().save()
+      } else if (mod && k === 'o') {
+        e.preventDefault()
+        setShowProjects(true)
+      } else if (!mod && (k === '1' || k === '2')) {
+        const el = e.target as HTMLElement
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return
+        setView(k === '1' ? '2d' : '3d')
       }
     }
     const onUnload = (e: BeforeUnloadEvent) => {
@@ -40,16 +50,14 @@ export default function App() {
         <button className="primary" onClick={save} title="Ctrl+S">
           Save{dirty ? ' •' : ''}
         </button>
-        <button onClick={() => setShowProjects(true)}>Projects…</button>
+        <button onClick={() => setShowProjects(true)} title="Ctrl+O">Projects…</button>
         <nav className="tabs">
-          <button className={view === '2d' ? 'active' : ''} onClick={() => setView('2d')}>2D plan</button>
-          <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D view</button>
+          <button className={view === '2d' ? 'active' : ''} onClick={() => setView('2d')} title="1">2D plan</button>
+          <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="2">3D view</button>
         </nav>
       </header>
-      <main className="workspace">
-        <p className="muted placeholder">
-          {view === '2d' ? '2D floor plan editor (step 2)' : '3D view (step 4)'}
-        </p>
+      <main className="workspace editor">
+        {view === '2d' ? <Editor2D key={project.id} /> : <p className="muted placeholder">3D view (step 4)</p>}
       </main>
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
     </div>

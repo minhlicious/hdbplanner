@@ -24,12 +24,12 @@ describe('project storage', () => {
 
   it('round-trips export/import as a new project', async () => {
     const p = createProject('Flat')
-    p.walls.push({ id: 'w', a: { x: 0, y: 0 }, b: { x: 1000, y: 0 }, thickness: 150 })
+    p.lines.push({ id: 'l', a: { x: 0, y: 0 }, b: { x: 1000, y: 0 } })
     s.saveProject(p)
     const blob = await s.exportProject(p)
     const imported = await s.importProject(await blob.text())
     expect(imported.id).not.toBe(p.id)
-    expect(imported.walls).toEqual(p.walls)
+    expect(imported.lines).toEqual(p.lines)
     expect(s.listProjects()).toHaveLength(2)
   })
 
