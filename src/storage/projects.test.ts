@@ -1,7 +1,10 @@
+import { Blob as NodeBlob } from 'node:buffer'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createProject } from '../model/types'
 import * as s from './projects'
 
+// jsdom's Blob lacks arrayBuffer(); use Node's, as browsers have it.
+globalThis.Blob = NodeBlob as unknown as typeof Blob
 beforeEach(() => localStorage.clear())
 
 describe('project storage', () => {
@@ -31,6 +34,16 @@ describe('project storage', () => {
     expect(imported.id).not.toBe(p.id)
     expect(imported.lines).toEqual(p.lines)
     expect(s.listProjects()).toHaveLength(2)
+  })
+
+  it('carries attached 3D models through export/import', async () => {
+    const p = createProject('Flat')
+    const modelId = await s.putImage(new Blob(['glb-bytes']))
+    p.items.push({ id: 'i', kind: 'furniture', position: { x: 0, y: 0 }, elevation: 0, rotation: 0, size: { w: 1, d: 1, h: 1 }, props: { modelId } })
+    const imported = await s.importProject(await (await s.exportProject(p)).text())
+    const newModel = imported.items[0].props!.modelId as string
+    expect(newModel).not.toBe(modelId)
+    expect(await (await s.getImage(newModel))!.text()).toBe('glb-bytes')
   })
 
   it('rejects non-planner files', async () => {

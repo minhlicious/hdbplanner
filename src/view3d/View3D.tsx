@@ -20,12 +20,16 @@ import {
 } from '../model/catalog'
 import { snapPlacement } from '../model/placement'
 import { pointInPolygon } from '../model/geometry'
-import type { Line, Project, Room, Vec2 } from '../model/types'
+import type { Line, PlacedItem, Project, Room, Vec2 } from '../model/types'
 import { newId } from '../model/types'
 import { useStore } from '../state/store'
 import { ROOM_COLORS } from '../editor/roomColors'
 import { useBackground } from '../editor/useBackground'
 import { wallMass } from './wallMass'
+import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furniture } from '../model/furniture'
+import { footprint } from '../model/placement'
+import { deleteImage, putImage } from '../storage/projects'
+import { FurnitureBody, glbSize } from './FurnitureMesh'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -190,7 +194,7 @@ function CabinetMesh({
 }: {
   c: Cabinet
   selected: boolean
-  onGrab: (e: ThreeEvent<PointerEvent>, c: Cabinet) => void
+  onGrab: (e: ThreeEvent<PointerEvent>, item: PlacedItem) => void
 }) {
   const { w, h, d } = c.size
   const plinth = c.props.category === 'base' || c.props.category === 'high'
@@ -228,6 +232,40 @@ function CabinetMesh({
   )
 }
 
+function SelectionBox({ w, h, d }: { w: number; h: number; d: number }) {
+  const geom = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(w * MM, h * MM, d * MM)), [w, h, d])
+  return (
+    <lineSegments geometry={geom} position={[0, (h / 2) * MM, 0]}>
+      <lineBasicMaterial color="#0b5cad" />
+    </lineSegments>
+  )
+}
+
+function FurnitureObject({
+  f,
+  selected,
+  onGrab,
+}: {
+  f: Furniture
+  selected: boolean
+  onGrab: (e: ThreeEvent<PointerEvent>, item: PlacedItem) => void
+}) {
+  return (
+    <group
+      position={[f.position.x * MM, f.elevation * MM, f.position.y * MM]}
+      rotation={[0, -f.rotation, 0]}
+      onPointerDown={(e) => onGrab(e, f)}
+    >
+      <FurnitureBody f={f} />
+      {selected && <SelectionBox w={f.size.w} h={f.size.h} d={f.size.d} />}
+    </group>
+  )
+}
+
+/** Finds an item (cabinet or furniture) by id. */
+const findItem = (p: Project, id: string | null) =>
+  id ? p.cabinets.find((x) => x.id === id) ?? p.items.find((x) => x.id === id) : undefined
+
 /* ---------------- main view ---------------- */
 
 export default function View3D() {
@@ -242,12 +280,19 @@ export default function View3D() {
   const drag = useRef<{ id: string; offset: Vec2 } | null>(null)
   const [dragging, setDragging] = useState(false)
 
+  const [tab, setTab] = useState<'cabinets' | 'furniture'>('cabinets')
+  const [notice, setNotice] = useState('')
+  const glbInput = useRef<HTMLInputElement>(null)
+  const attachInput = useRef<HTMLInputElement>(null)
   const cabinets = project.cabinets.filter(isCabinet)
-  const selected = cabinets.find((c) => c.id === selectedId)
+  const furniture = project.items.filter(isFurniture)
+  const selectedItem = findItem(project, selectedId)
+  const selected = selectedItem && isCabinet(selectedItem) ? selectedItem : undefined
+  const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
   const bounds = useMemo(() => planBounds(project), [project])
   const wallHeight = walls === 'full' ? project.ceilingHeight : LOW_WALL
 
-  const onGrab = (e: ThreeEvent<PointerEvent>, c: Cabinet) => {
+  const onGrab = (e: ThreeEvent<PointerEvent>, c: PlacedItem) => {
     if (e.button !== 0) return
     e.stopPropagation()
     setSelectedId(c.id)
@@ -265,14 +310,22 @@ export default function View3D() {
     const target = { x: e.point.x / MM + dr.offset.x, y: e.point.z / MM + dr.offset.y }
     update(
       (p) => {
-        const c = p.cabinets.find((x) => x.id === dr.id)
+        const c = findItem(p, dr.id)
         if (!c) return
-        const others = p.cabinets.filter((x) => x.id !== c.id)
-        const snapped = e.nativeEvent.shiftKey
+        const others = [...p.cabinets, ...p.items].filter((x) => x.id !== c.id)
+        const free = e.nativeEvent.shiftKey || (isFurniture(c) && !c.props.wallSnap)
+        const inRoom = p.rooms.length ? (q: Vec2) => p.rooms.some((r) => pointInPolygon(q, r.polygon)) : undefined
+        const snapped = free
           ? { position: target, rotation: c.rotation }
-          : snapPlacement(c, target, p.lines, others, p.rooms.length ? (q) => p.rooms.some((r) => pointInPolygon(q, r.polygon)) : undefined)
+          : snapPlacement(c, target, p.lines, others, inRoom)
         c.position = snapped.position
         c.rotation = snapped.rotation
+        if (isFurniture(c) && c.props.onCounter) {
+          // Sit on the worktop of the base cabinet underneath, if any.
+          const under = p.cabinets.filter(isCabinet).find((b) => b.props.worktop && pointInPolygon(target, footprint(b)))
+          c.elevation = under ? under.elevation + under.size.h + WORKTOP_THICKNESS : 0
+          if (under) c.rotation = under.rotation
+        }
       },
       { history: false },
     )
@@ -292,6 +345,51 @@ export default function View3D() {
       const c = p.cabinets.find((x) => x.id === selectedId)
       if (c && isCabinet(c)) fn(c)
     })
+  const editF = (fn: (f: Furniture) => void) =>
+    update((p) => {
+      const f = p.items.find((x) => x.id === selectedId)
+      if (f && isFurniture(f)) fn(f)
+    })
+  const rotate = () =>
+    update((p) => {
+      const i = findItem(p, selectedId)
+      if (i) i.rotation += Math.PI / 2
+    })
+
+  const addFurniture = (type: string) => {
+    const def = FURNITURE.find((d) => d.type === type)!
+    const f = createFurniture(def, bounds.center)
+    update((p) => void p.items.push(f))
+    setSelectedId(f.id)
+  }
+
+  const importGlb = async (file: File) => {
+    try {
+      const size = await glbSize(file)
+      const modelId = await putImage(file)
+      const f = customModelItem(file.name.replace(/\.glb$/i, ''), modelId, bounds.center)
+      f.size = size
+      update((p) => void p.items.push(f))
+      setSelectedId(f.id)
+      setNotice(`Imported ${file.name} (${size.w} × ${size.d} × ${size.h} mm).`)
+    } catch (e) {
+      setNotice(`Could not read that GLB file: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+
+  const attachGlb = async (file: File) => {
+    if (!selectedF) return
+    try {
+      await glbSize(file) // validate
+      const modelId = await putImage(file)
+      const old = selectedF.props.modelId
+      editF((f) => void (f.props.modelId = modelId))
+      if (old) deleteImage(old)
+      setNotice('Model attached. It stretches to fill the W × D × H below.')
+    } catch (e) {
+      setNotice(`Could not read that GLB file: ${e instanceof Error ? e.message : e}`)
+    }
+  }
 
   const add = (category: CabinetCategory) => {
     const c = createCabinet(category, bounds.center, newWidth[category])
@@ -300,21 +398,26 @@ export default function View3D() {
   }
 
   const duplicate = () => {
-    if (!selected) return
-    const copy: Cabinet = structuredClone(selected)
+    if (!selectedItem) return
+    const selected = selectedItem
+    const copy: PlacedItem = structuredClone(selected)
     copy.id = newId()
     // Place to the right along the width direction.
     copy.position = {
       x: selected.position.x + Math.cos(selected.rotation) * selected.size.w,
       y: selected.position.y + Math.sin(selected.rotation) * selected.size.w,
     }
-    update((p) => void p.cabinets.push(copy))
+    update((p) => void (isCabinet(copy) ? p.cabinets : p.items).push(copy))
     setSelectedId(copy.id)
   }
 
   const remove = () => {
-    if (!selected) return
-    update((p) => void (p.cabinets = p.cabinets.filter((c) => c.id !== selected.id)))
+    if (!selectedItem) return
+    const id = selectedItem.id
+    update((p) => {
+      p.cabinets = p.cabinets.filter((c) => c.id !== id)
+      p.items = p.items.filter((c) => c.id !== id)
+    })
     setSelectedId(null)
   }
 
@@ -329,8 +432,8 @@ export default function View3D() {
       if (mod) return
       if (k === 'delete' || k === 'backspace') return remove()
       if (k === 'escape') return setSelectedId(null)
-      if (k === 'r' && selected) return edit((c) => void (c.rotation += Math.PI / 2))
-      if (k === 'd' && selected) return duplicate()
+      if (k === 'r' && selectedItem) return rotate()
+      if (k === 'd' && selectedItem) return duplicate()
       if (k === 'w') return setWalls((m) => (m === 'full' ? 'low' : m === 'low' ? 'off' : 'full'))
     }
     window.addEventListener('keydown', down)
@@ -353,6 +456,12 @@ export default function View3D() {
   return (
     <div className="view3d">
       <aside className="catalog">
+        <div className="seg">
+          <button className={tab === 'cabinets' ? 'active' : ''} onClick={() => setTab('cabinets')}>Cabinets</button>
+          <button className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>Furniture</button>
+        </div>
+        {tab === 'cabinets' ? (
+          <>
         <h3>Cabinets</h3>
         <p className="muted small">Sized to IKEA SG METOD and PAX frames so their organisers fit.</p>
         {(Object.keys(CATEGORIES) as CabinetCategory[]).map((cat) => {
@@ -374,6 +483,41 @@ export default function View3D() {
         <p className="muted small">
           Drag to move; it snaps to walls and neighbours (hold Shift to place freely). R rotate · D duplicate · Del delete · W walls.
         </p>
+          </>
+        ) : (
+          <>
+            <h3>Furniture & appliances</h3>
+            {[...new Set(FURNITURE.map((f) => f.group))].map((group) => (
+              <div key={group} className="cat">
+                <div className="cat-title">{group}</div>
+                <div className="chips">
+                  {FURNITURE.filter((f) => f.group === group).map((f) => (
+                    <button key={f.type} onClick={() => addFurniture(f.type)} title={`${f.size.w} × ${f.size.d} × ${f.size.h} mm`}>
+                      {f.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="cat">
+              <div className="cat-title">Your own 3D model</div>
+              <input
+                ref={glbInput}
+                type="file"
+                accept=".glb,model/gltf-binary"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) importGlb(f)
+                  e.target.value = ''
+                }}
+              />
+              <button onClick={() => glbInput.current?.click()}>Import .glb file…</button>
+              <p className="muted small">Free models: Sketchfab, Poly Pizza, or a maker's own downloads.</p>
+            </div>
+            {notice && <p className="muted small">{notice}</p>}
+          </>
+        )}
       </aside>
 
       <div className="stage">
@@ -425,6 +569,9 @@ export default function View3D() {
           )}
           {cabinets.map((c) => (
             <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} onGrab={onGrab} />
+          ))}
+          {furniture.map((f) => (
+            <FurnitureObject key={f.id} f={f} selected={f.id === selectedId} onGrab={onGrab} />
           ))}
         </Canvas>
         {project.lines.length === 0 && (
@@ -502,7 +649,77 @@ export default function View3D() {
                 ` · on ${LEG_HEIGHT} mm legs`}
             </p>
             <div className="row">
-              <button onClick={() => edit((c) => void (c.rotation += Math.PI / 2))}>Rotate 90°</button>
+              <button onClick={rotate}>Rotate 90°</button>
+              <button onClick={duplicate}>Duplicate</button>
+              <button className="danger" onClick={remove}>Delete</button>
+            </div>
+          </section>
+        ) : selectedF ? (
+          <section>
+            <h3>Furniture</h3>
+            <label>
+              Name
+              <input value={selectedF.props.name} onChange={(e) => editF((f) => void (f.props.name = e.target.value))} />
+            </label>
+            <div className="row dims">
+              {(['w', 'd', 'h'] as const).map((k) => (
+                <label key={k}>
+                  {{ w: 'Width', d: 'Depth', h: 'Height' }[k]}
+                  <input
+                    type="number"
+                    step={10}
+                    min={10}
+                    value={selectedF.size[k]}
+                    onChange={(e) => editF((f) => void (f.size[k] = Math.max(10, +e.target.value)))}
+                  />
+                </label>
+              ))}
+            </div>
+            <label>
+              Bottom above floor (mm)
+              <input type="number" step={10} value={selectedF.elevation} onChange={(e) => editF((f) => void (f.elevation = +e.target.value))} />
+            </label>
+            {!selectedF.props.modelId && (
+              <label>
+                Colour
+                <input type="color" value={selectedF.props.color} onChange={(e) => editF((f) => void (f.props.color = e.target.value))} />
+              </label>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={selectedF.props.wallSnap} onChange={(e) => editF((f) => void (f.props.wallSnap = e.target.checked))} />
+              Snap back to walls
+            </label>
+            <div className="model-box">
+              <strong>3D model</strong>
+              <input
+                ref={attachInput}
+                type="file"
+                accept=".glb,model/gltf-binary"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) attachGlb(f)
+                  e.target.value = ''
+                }}
+              />
+              <div className="row">
+                <button onClick={() => attachInput.current?.click()}>{selectedF.props.modelId ? 'Replace .glb…' : 'Use a .glb…'}</button>
+                {selectedF.props.modelId && (
+                  <button
+                    onClick={() => {
+                      const old = selectedF.props.modelId!
+                      editF((f) => void delete f.props.modelId)
+                      deleteImage(old)
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {notice && <p className="muted small">{notice}</p>}
+            </div>
+            <div className="row">
+              <button onClick={rotate}>Rotate 90°</button>
               <button onClick={duplicate}>Duplicate</button>
               <button className="danger" onClick={remove}>Delete</button>
             </div>
@@ -510,8 +727,8 @@ export default function View3D() {
         ) : (
           <section>
             <h3>Selection</h3>
-            <p className="muted">Click a cabinet to edit it, or add one from the left.</p>
-            <p className="muted">{cabinets.length} cabinets in this plan.</p>
+            <p className="muted">Click a cabinet or furniture to edit it, or add one from the left.</p>
+            <p className="muted">{cabinets.length} cabinets · {furniture.length} furniture items.</p>
           </section>
         )}
       </aside>
