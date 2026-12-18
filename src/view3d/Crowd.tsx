@@ -122,12 +122,16 @@ const STEP: CrowdCounts = { horse: 1, human: 1, cash: 10 }
 const ICON: Record<CrowdKind, string> = { horse: '🐎', human: '🧍', cash: '💵' }
 
 /** Floating panel in Present mode to pick how many of each to pack in. */
-export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose }: {
+export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose, dropKind, setDropKind, dropped, onClearDrops }: {
   counts: CrowdCounts
   setCounts: (c: CrowdCounts) => void
   room: CrowdCounts
   onShuffle: () => void
   onClose: () => void
+  dropKind: CrowdKind | null
+  setDropKind: (k: CrowdKind | null) => void
+  dropped: number
+  onClearDrops: () => void
 }) {
   const set = (k: CrowdKind, v: number) => setCounts({ ...counts, [k]: Math.max(0, Math.min(MAX, Math.round(v) || 0)) })
   return (
@@ -138,7 +142,14 @@ export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose }: {
       </div>
       {CROWD.map((d) => (
         <div key={d.kind} className="crowd-row">
-          <span className="crowd-name">{ICON[d.kind]} {d.name}</span>
+          <button
+            className={`crowd-name${dropKind === d.kind ? ' active' : ''}`}
+            onClick={() => setDropKind(dropKind === d.kind ? null : d.kind)}
+            title="Pick, then tap the flat to drop one. Hold to rain them."
+            aria-pressed={dropKind === d.kind}
+          >
+            {ICON[d.kind]} {d.name}
+          </button>
           <button onClick={() => set(d.kind, counts[d.kind] - STEP[d.kind])} aria-label={`Fewer ${d.name}`}>−</button>
           <input type="number" min={0} max={MAX} value={counts[d.kind]} onChange={(e) => set(d.kind, +e.target.value)} aria-label={d.name} />
           <button onClick={() => set(d.kind, counts[d.kind] + STEP[d.kind])} aria-label={`More ${d.name}`}>+</button>
@@ -150,9 +161,15 @@ export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose }: {
           </span>
         </div>
       ))}
+      <p className="crowd-drop small">
+        {dropKind
+          ? `Tap the flat to drop ${dropKind === 'cash' ? 'cash' : `a ${dropKind}`}. Hold to make it rain.`
+          : 'Pick Horses, People or Cash, then tap the flat to drop them in.'}
+        {dropped > 0 && ` ${dropped.toLocaleString()} dropped.`}
+      </p>
       <div className="row">
         <button onClick={onShuffle}>Reshuffle</button>
-        <button onClick={() => setCounts({ horse: 0, human: 0, cash: 0 })}>Clear</button>
+        <button onClick={() => { setCounts({ horse: 0, human: 0, cash: 0 }); onClearDrops() }}>Clear</button>
       </div>
       <p className="muted small">Cash comes in bundles of 100 S$50 notes. Everything clears when you leave Present.</p>
     </div>

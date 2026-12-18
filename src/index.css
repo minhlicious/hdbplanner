@@ -296,6 +296,10 @@ button:has(> kbd.hint) { white-space: nowrap; }
 .crowd-row input { width: 100%; text-align: right; }
 .crowd-row button { padding: 4px 8px; }
 .crowd-note { grid-column: 1 / -1; margin-top: -2px; }
+.crowd-row .crowd-name { justify-self: start; border-color: transparent; background: none; padding: 4px 6px; font-weight: 500; }
+.crowd-row .crowd-name:hover { background: #f3f5f8; }
+.crowd-row .crowd-name.active { background: #e3edf8; color: var(--accent); border-color: #b6cde8; }
+.crowd-drop { margin: 0 0 8px; padding: 6px 8px; background: #f3f5f8; border-radius: 6px; }
 
 /* Layers panel: everything placed, Photoshop style. */
 .layers { background: #fff; }

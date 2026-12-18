@@ -19,7 +19,7 @@ const BUILD_ID = `${BUILD_COMMIT}-${BUILD_TIME}`
 
 /**
  * Makes the installed app work offline and update itself: writes sw.js with
- * every built file to precache, and version.json that open copies poll to
+ * every built file to precache (except the big physics engine, cached on first use), and version.json that open copies poll to
  * notice a new deploy.
  */
 function offline(): Plugin {
@@ -30,7 +30,7 @@ function offline(): Plugin {
       const files = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', ...Object.keys(bundle)]
       const sw = readFileSync('sw-template.js', 'utf8')
         .replace('__VERSION__', BUILD_ID)
-        .replace('__FILES__', JSON.stringify(files.filter((f) => !f.endsWith('.map'))))
+        .replace('__FILES__', JSON.stringify(files.filter((f) => !f.endsWith('.map') && !/(^|\/)rapier-/.test(f))))
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: sw })
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID, commit: BUILD_COMMIT, time: BUILD_TIME }) })
     },
