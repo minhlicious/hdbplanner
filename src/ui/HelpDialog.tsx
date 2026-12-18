@@ -144,7 +144,7 @@ const SECTIONS: Section[] = [
       <>
         <h4>Everywhere</h4>
         <KeyTable rows={[
-          ['Ctrl+S', 'Save'], ['Ctrl+O', 'Projects'], ['1 / 2', '2D plan / 3D view'],
+          ['Ctrl+S', 'Save'], ['Ctrl+O', 'Projects'], ['1 / 2', '2D plan / 3D view'], ['P', 'Present: hide all controls (P or Esc brings them back)'],
           ['Ctrl+Z', 'Undo'], ['Ctrl+Shift+Z / Ctrl+Y', 'Redo'], ['? / H', 'Open or close this help'],
         ]} />
         <h4>2D plan</h4>
