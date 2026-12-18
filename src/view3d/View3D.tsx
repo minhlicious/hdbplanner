@@ -31,6 +31,9 @@ import { WalkControls, WalkOverlay } from './WalkMode'
 import { newWalkInput } from './walk'
 import type { Finishes } from '../model/types'
 import type { Rect } from './wallMass'
+import { CrowdPanel, CrowdScene } from './Crowd'
+import { Ragdolls } from './Ragdolls'
+import { layoutCrowd, type CrowdCounts, type CrowdKind } from '../model/crowd'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -235,7 +238,7 @@ const findItem = (p: Project, id: string | null) =>
 
 /* ---------------- main view ---------------- */
 
-export default function View3D() {
+export default function View3D({ present = false }: { present?: boolean }) {
   const { project, update, checkpoint, undo, redo } = useStore()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [walls, setWalls] = useState<WallMode>('low')
@@ -258,6 +261,25 @@ export default function View3D() {
   const attachInput = useRef<HTMLInputElement>(null)
   const cabinets = project.cabinets.filter(isCabinet).filter(visible)
   const furniture = project.items.filter(isFurniture).filter(visible)
+  // Present-mode fun: horses, people and cash packed into the flat. Cleared on leaving Present.
+  const [crowdOpen, setCrowdOpen] = useState(false)
+  const [crowd, setCrowd] = useState<CrowdCounts>({ horse: 0, human: 0, cash: 0 })
+  const [crowdSeed, setCrowdSeed] = useState(1)
+  const [dropKind, setDropKind] = useState<CrowdKind | null>(null)
+  const [dropped, setDropped] = useState(0)
+  const [dropsKey, setDropsKey] = useState(0)
+  const [wasPresent, setWasPresent] = useState(present)
+  if (wasPresent !== present) {
+    setWasPresent(present)
+    if (!present) {
+      setCrowdOpen(false)
+      setCrowd({ horse: 0, human: 0, cash: 0 })
+      setDropKind(null)
+      setDropped(0)
+    }
+  }
+  const floorItems = useMemo(() => [...project.cabinets, ...project.items].filter(visible).filter((i) => i.elevation <= 300), [project.cabinets, project.items])
+  const crowdLayout = useMemo(() => layoutCrowd(project.rooms, floorItems, crowd, crowdSeed), [project.rooms, floorItems, crowd, crowdSeed])
   const selectedItem = findItem(project, selectedId)
   const selected = selectedItem && isCabinet(selectedItem) ? selectedItem : undefined
   const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
@@ -602,8 +624,19 @@ export default function View3D() {
             <RotateRing i={selectedF} active={dragMode === 'rotate'} onGrab={(e) => startDrag(e, selectedF, 'rotate')} />
           )}
           {dragMode === 'move' && selectedItem && <WallGapLines i={selectedItem} lines={project.lines} />}
+          {present && <CrowdScene layout={crowdLayout} />}
+          {present && (dropKind || dropped > 0) && (
+            <Ragdolls key={dropsKey} rooms={project.rooms} dropKind={crowdOpen ? dropKind : null} rects={rects} wallHeight={walls === 'off' ? 0 : wallHeight} items={floorItems} layout={crowdLayout} onCount={setDropped} />
+          )}
         </Canvas>
         {!walk && <LayersPanel view="3d" selected={selectedId} onSelect={(r) => setSelectedId(r?.id ?? null)} />}
+        {present && !crowdOpen && (
+          <button className="crowd-btn" onClick={() => setCrowdOpen(true)} title="Add horses, people and cash">🐎</button>
+        )}
+        {present && crowdOpen && (
+          <CrowdPanel counts={crowd} setCounts={setCrowd} room={crowdLayout.room} onShuffle={() => setCrowdSeed((s) => s + 1)} onClose={() => setCrowdOpen(false)}
+            dropKind={dropKind} setDropKind={setDropKind} dropped={dropped} onClearDrops={() => { setDropped(0); setDropsKey((k) => k + 1) }} />
+        )}
         {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} />}
         {project.lines.length === 0 && (
           <p className="stage-hint muted">Trace walls in the 2D plan first; cabinets snap to them here.</p>

@@ -280,6 +280,27 @@ button:has(> kbd.hint) { white-space: nowrap; }
 }
 .present-exit:hover { background: #000c; opacity: 1; }
 
+/* ---------- present mode: horses, people and cash ---------- */
+.crowd-btn {
+  position: fixed; z-index: 30; top: calc(max(10px, env(safe-area-inset-top)) + 50px); right: max(10px, env(safe-area-inset-right));
+  width: 40px; height: 40px; padding: 0; font-size: 20px; background: #000a; border: none; border-radius: 50%; opacity: .75;
+}
+.crowd-btn:hover { background: #000c; opacity: 1; }
+.crowd-panel {
+  position: fixed; z-index: 30; top: calc(max(10px, env(safe-area-inset-top)) + 50px); right: max(10px, env(safe-area-inset-right));
+  width: min(380px, calc(100vw - 20px)); max-height: calc(100% - 80px); overflow: auto;
+  background: #fffffff2; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 24px #0003; padding: 10px 12px;
+}
+.crowd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.crowd-row { display: grid; grid-template-columns: 1fr auto 80px auto auto auto; gap: 4px; align-items: center; margin-bottom: 8px; }
+.crowd-row input { width: 100%; text-align: right; }
+.crowd-row button { padding: 4px 8px; }
+.crowd-note { grid-column: 1 / -1; margin-top: -2px; }
+.crowd-row .crowd-name { justify-self: start; border-color: transparent; background: none; padding: 4px 6px; font-weight: 500; }
+.crowd-row .crowd-name:hover { background: #f3f5f8; }
+.crowd-row .crowd-name.active { background: #e3edf8; color: var(--accent); border-color: #b6cde8; }
+.crowd-drop { margin: 0 0 8px; padding: 6px 8px; background: #f3f5f8; border-radius: 6px; }
+
 /* Layers panel: everything placed, Photoshop style. */
 .layers { background: #fff; }
 .layer-group { padding: 2px 0; }

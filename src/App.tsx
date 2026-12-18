@@ -107,7 +107,7 @@ export default function App() {
           <Editor2D key={project.id} />
         ) : (
           <Suspense fallback={<p className="muted placeholder">Loading 3D…</p>}>
-            <View3D key={project.id} />
+            <View3D key={project.id} present={present} />
           </Suspense>
         )}
       </main>
