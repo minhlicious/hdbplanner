@@ -24,7 +24,7 @@ import { useBackground } from './useBackground'
 import { useDetector } from './useDetector'
 import { getSetting, setSetting } from '../storage/settings'
 import { LAYER_VIEW, pickable, visible } from '../model/layers'
-import { LayersPanel } from '../ui/LayersPanel'
+import { LayersList } from '../ui/LayersPanel'
 import { useUi } from '../state/ui'
 
 type Tool = 'select' | 'line' | 'room' | 'door' | 'window' | 'calibrate'
@@ -540,6 +540,15 @@ export function Editor2D() {
         </button>
       </div>
 
+      <Panel className="catalog" title="Layers" side="left">
+        <LayersList view="2d" selected={selection?.id ?? null} onSelect={(r) => {
+          if (!r) return setSelection(null)
+          setTool('select')
+          setDraft([])
+          setSelection({ kind: r.kind as 'line' | 'room' | 'opening', id: r.id })
+        }} />
+      </Panel>
+
       <div className="canvas-wrap">
         <svg
           ref={svgRef}
@@ -741,12 +750,6 @@ export function Editor2D() {
             )}
           </g>
         </svg>
-        <LayersPanel view="2d" selected={selection?.id ?? null} onSelect={(r) => {
-          if (!r) return setSelection(null)
-          setTool('select')
-          setDraft([])
-          setSelection({ kind: r.kind as 'line' | 'room' | 'opening', id: r.id })
-        }} />
         {/* Touch stand-ins for keyboard and double-click actions. */}
         <div className="touchbar" onPointerDown={(e) => e.stopPropagation()}>
           <button onClick={undo}>Undo</button>
@@ -767,7 +770,7 @@ export function Editor2D() {
         </div>
       </div>
 
-      <Panel className="sidebar" title="Plan settings">
+      <Panel className="sidebar" title="Plan settings" side="right">
         <section>
           <h3>Floor plan image</h3>
           <input

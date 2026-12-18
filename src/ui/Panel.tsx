@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false
 
 /**
- * A side panel on wide screens. On narrow screens (see index.css) it becomes a
+ * A side panel on wide screens, folded to a thin strip with its arrow button
+ * (remembered per device). On narrow screens (see index.css) it becomes a
  * bottom sheet: tap or swipe the handle up to open it, down to close it.
  */
 export function Panel({
@@ -13,6 +14,7 @@ export function Panel({
   openOn,
   initialOpen = false,
   onOpenChange,
+  side,
   children,
 }: {
   className: string
@@ -21,6 +23,8 @@ export function Panel({
   openOn?: unknown
   initialOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Which edge the panel sits on (wide screens): sets the fold arrow's direction. */
+  side: 'left' | 'right'
   children: ReactNode
 }) {
   const [open, setOpenState] = useState(initialOpen)
@@ -28,6 +32,14 @@ export function Panel({
     setOpenState(v)
     onOpenChange?.(v)
   }
+  const foldKey = `hdbp:folded:${title}`
+  const [folded, setFolded] = useState(() => localStorage.getItem(foldKey) === '1')
+  const fold = (v: boolean) => {
+    setFolded(v)
+    localStorage.setItem(foldKey, v ? '1' : '0')
+  }
+  // Arrow points the way the panel will move.
+  const arrow = (side === 'left') === folded ? '»' : '«'
   const swipe = useRef<{ y: number; id: number } | null>(null)
 
   const [lastOpenOn, setLastOpenOn] = useState(openOn)
@@ -48,7 +60,13 @@ export function Panel({
   }, [open, title])
 
   return (
-    <aside className={`${className} panel${open ? ' open' : ''}`}>
+    <aside className={`${className} panel side-${side}${open ? ' open' : ''}${folded ? ' folded' : ''}`}>
+      <div className="panel-head">
+        <button className="fold" onClick={() => fold(!folded)} title={folded ? `Show ${title}` : `Hide ${title}`} aria-label={folded ? `Show ${title}` : `Hide ${title}`} aria-expanded={!folded}>
+          {arrow}
+        </button>
+        <span className="panel-title">{title}</span>
+      </div>
       <button
         className="sheet-handle"
         aria-expanded={open}

@@ -17,8 +17,8 @@ function sample(): Project {
 describe('layers', () => {
   it('lists every kind with readable labels', () => {
     const g = layerGroups(sample())
-    expect(g.map((x) => x.title)).toEqual(['Walls', 'Rooms', 'Doors & windows', 'Cabinets', 'Furniture'])
-    expect(g.flatMap((x) => x.layers.map((l) => l.label))).toEqual(['Wall line 1', 'Wall line 2', 'Kitchen', 'Single swing door', 'Base cabinet 600', 'Fridge'])
+    expect(g.map((x) => x.title)).toEqual(['Furniture', 'Cabinets', 'Doors & windows', 'Walls', 'Rooms'])
+    expect(g.flatMap((x) => x.layers.map((l) => l.label))).toEqual(['Fridge', 'Base cabinet 600', 'Single swing door', 'Wall line 1', 'Wall line 2', 'Kitchen'])
   })
 
   it('renames, and an empty name falls back to the default', () => {
@@ -40,7 +40,7 @@ describe('layers', () => {
     setLayerFlag(p, { kind: 'line', id: 'l1' }, 'hidden', true)
     expect(removeLayer(p, { kind: 'cabinet', id: 'c1' })).toBe(false)
     expect(p.cabinets).toHaveLength(1)
-    expect(layerGroups(p)[0].layers[0].hidden).toBe(true)
+    expect(layerGroups(p).find((g) => g.kind === 'line')!.layers[0].hidden).toBe(true)
     setLayerFlag(p, { kind: 'cabinet', id: 'c1' }, 'locked', false)
     expect('locked' in p.cabinets[0]).toBe(false)
     expect(removeLayer(p, { kind: 'cabinet', id: 'c1' })).toBe(true)

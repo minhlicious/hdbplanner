@@ -64,20 +64,21 @@ export function layerGroups(p: Project): LayerGroup[] {
     hidden: !!o.hidden,
     locked: !!o.locked,
   })
+  // Furniture and cabinets first: they are what the list is mostly for.
   const groups: LayerGroup[] = [
-    { kind: 'line', title: GROUP_TITLES.line, layers: p.lines.map((l, i) => row('line', l, `Wall line ${i + 1}`)) },
-    { kind: 'room', title: GROUP_TITLES.room, layers: p.rooms.map((r) => row('room', r, r.type, r.name)) },
-    { kind: 'opening', title: GROUP_TITLES.opening, layers: p.openings.map((o) => row('opening', o, openingLabel(o.kind, o.type))) },
-    {
-      kind: 'cabinet',
-      title: GROUP_TITLES.cabinet,
-      layers: p.cabinets.map((c) => row('cabinet', c, `${isCabinet(c) ? CATEGORIES[c.props.category]?.label ?? 'Cabinet' : 'Cabinet'} ${c.size.w}`)),
-    },
     {
       kind: 'item',
       title: GROUP_TITLES.item,
       layers: p.items.map((f) => row('item', f, 'Item', isFurniture(f) ? f.props.name : f.name)),
     },
+    {
+      kind: 'cabinet',
+      title: GROUP_TITLES.cabinet,
+      layers: p.cabinets.map((c) => row('cabinet', c, `${isCabinet(c) ? CATEGORIES[c.props.category]?.label ?? 'Cabinet' : 'Cabinet'} ${c.size.w}`)),
+    },
+    { kind: 'opening', title: GROUP_TITLES.opening, layers: p.openings.map((o) => row('opening', o, openingLabel(o.kind, o.type))) },
+    { kind: 'line', title: GROUP_TITLES.line, layers: p.lines.map((l, i) => row('line', l, `Wall line ${i + 1}`)) },
+    { kind: 'room', title: GROUP_TITLES.room, layers: p.rooms.map((r) => row('room', r, r.type, r.name)) },
   ]
   return groups
 }

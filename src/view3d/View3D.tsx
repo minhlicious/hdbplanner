@@ -20,7 +20,7 @@ import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furnitur
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
 import { Panel } from '../ui/Panel'
-import { LayersPanel } from '../ui/LayersPanel'
+import { LayersList } from '../ui/LayersPanel'
 import { LAYER_VIEW, visible } from '../model/layers'
 import { useUi } from '../state/ui'
 import { Kbd } from '../ui/Kbd'
@@ -255,7 +255,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
   const [dragMode, setDragMode] = useState<'move' | 'rotate' | null>(null)
   const dragging = dragMode !== null
 
-  const [tab, setTab] = useState<'cabinets' | 'furniture'>('cabinets')
+  const [tab, setTab] = useState<'cabinets' | 'furniture' | 'layers'>('cabinets')
   const [notice, setNotice] = useState('')
   const glbInput = useRef<HTMLInputElement>(null)
   const attachInput = useRef<HTMLInputElement>(null)
@@ -509,12 +509,15 @@ export default function View3D({ present = false }: { present?: boolean }) {
 
   return (
     <div className="view3d">
-      <Panel className="catalog" title="Add items">
+      <Panel className="catalog" title="Items" side="left">
         <div className="seg">
           <button className={tab === 'cabinets' ? 'active' : ''} onClick={() => setTab('cabinets')}>Cabinets</button>
           <button className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>Furniture</button>
+          <button className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>Layers</button>
         </div>
-        {tab === 'cabinets' ? (
+        {tab === 'layers' ? (
+          <LayersList view="3d" selected={selectedId} onSelect={(r) => setSelectedId(r?.id ?? null)} />
+        ) : tab === 'cabinets' ? (
           <>
         <CabinetCatalog onAdd={add} onParts={() => setShowParts(true)} />
           </>
@@ -629,7 +632,6 @@ export default function View3D({ present = false }: { present?: boolean }) {
             <Ragdolls key={dropsKey} rooms={project.rooms} dropKind={dropKind} rects={rects} wallHeight={walls === 'off' ? 0 : wallHeight} items={floorItems} layout={crowdLayout} onCount={setDropped} />
           )}
         </Canvas>
-        {!walk && <LayersPanel view="3d" selected={selectedId} onSelect={(r) => setSelectedId(r?.id ?? null)} />}
         {present && !crowdOpen && (
           <button
             className={`crowd-btn${dropKind ? ' dropping' : ''}`}
@@ -649,7 +651,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
         )}
       </div>
 
-      <Panel className="sidebar" title="Properties" openOn={selectedId}>
+      <Panel className="sidebar" title="Properties" openOn={selectedId} side="right">
         {selected ? (
           <CabinetInspector
             c={selected}
