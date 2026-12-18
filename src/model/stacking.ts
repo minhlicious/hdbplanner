@@ -18,13 +18,22 @@ export const isWallMounted = (i: PlacedItem) => !!defOf(i)?.wallMount
 export const restHeight = (i: PlacedItem) => defOf(i)?.elevation ?? 0
 
 /** Can other items sit on this one? Wall cabinets and wall-mounted furniture hang, so no. */
-export const canHold = (i: PlacedItem) => (isCabinet(i) ? i.props.category !== 'wall' : !isWallMounted(i))
+export const canHold = (i: PlacedItem) => {
+  if (!isCabinet(i)) return !isWallMounted(i)
+  const cat = i.props.category
+  if (cat === 'gap') return i.props.worktop
+  return cat !== 'wall' && cat !== 'wallcorner' && cat !== 'panel'
+}
 
-/** The highest item under point `p` that can hold things, or undefined. */
-export function surfaceUnder(p: Vec2, candidates: PlacedItem[]): PlacedItem | undefined {
+/** An appliance space is empty under its worktop: tall items (a washer) slide underneath, small ones sit on top. */
+const fitsUnder = (space: PlacedItem, item?: PlacedItem) =>
+  !!item && isCabinet(space) && space.props.category === 'gap' && item.size.h > space.size.h * 0.6
+
+/** The highest item under point `p` that can hold things, or undefined. Pass `item` to let it slide under worktops over appliance spaces. */
+export function surfaceUnder(p: Vec2, candidates: PlacedItem[], item?: PlacedItem): PlacedItem | undefined {
   let best: PlacedItem | undefined
   for (const c of candidates) {
-    if (!canHold(c) || !pointInPolygon(p, footprint(c))) continue
+    if (!canHold(c) || fitsUnder(c, item) || !pointInPolygon(p, footprint(c))) continue
     if (!best || topOf(c) > topOf(best)) best = c
   }
   return best
@@ -79,10 +88,20 @@ export function applyCarried(base: PlacedItem, carried: Carried[], find: (id: st
 
 const SLACK = 5
 
+/** Heights an item fills. An appliance space only fills its worktop; the space under it is meant to be filled. */
+function solidSpan(i: PlacedItem): [number, number] {
+  if (isCabinet(i) && i.props.category === 'gap') {
+    const top = i.elevation + i.size.h
+    return i.props.worktop ? [top, top + WORKTOP_THICKNESS] : [top, top]
+  }
+  return [i.elevation, i.elevation + i.size.h]
+}
+
 /** Do two items occupy the same space? Touching (flush sides, one sitting on another) does not count. */
 export function overlaps(a: PlacedItem, b: PlacedItem) {
   if (defOf(a)?.flat || defOf(b)?.flat) return false // furniture stands on rugs
-  if (a.elevation + a.size.h <= b.elevation + 1 || b.elevation + b.size.h <= a.elevation + 1) return false
+  const [a0, a1] = solidSpan(a), [b0, b1] = solidSpan(b)
+  if (a1 <= b0 + 1 || b1 <= a0 + 1) return false
   const pa = footprint(a), pb = footprint(b)
   for (const poly of [pa, pb]) {
     for (let i = 0; i < 4; i++) {

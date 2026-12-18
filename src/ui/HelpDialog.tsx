@@ -75,7 +75,17 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p>Switch with <K>1</K> (2D plan) and <K>2</K> (3D view). Drag to orbit, right-drag to pan, scroll to zoom. <b>3D</b> and <b>Top</b> reset the camera.</p>
-        <p><b>Cabinets</b> are sized to IKEA SG METOD and PAX frames, so their organisers fit. Pick a width and click Add.</p>
+        <p><b>Cabinets</b> are sized to IKEA SG METOD (kitchen), BESTÅ (TV and living room) and PAX (wardrobe) frames, so their organisers fit. Pick a width and click Add.</p>
+        <h4>Designing a cabinet</h4>
+        <ul>
+          <li><b>Fronts:</b> doors, glass doors, open, or drawer layouts (1 to 4 drawers, drawer + door, oven + drawer). Choose the hinge side and bar, knob or push-to-open handles.</li>
+          <li><b>Inside:</b> add shelves, inner drawers, clothes rails, shoe shelves and baskets, and set their height in 32 mm steps. Press <K>F</K> (or <b>Inside</b>) to hide all fronts and see in.</li>
+          <li><b>Corners:</b> L-shaped corner base and wall cabinets. <b>Second arm</b> picks which side the L goes.</li>
+          <li><b>Worktops</b> join into one slab across touching base cabinets and appliance spaces. Pick the material and front overhang.</li>
+          <li><b>Appliance spaces</b> (washer, fridge, dishwasher) keep a gap in the run, with a worktop over washers and dishwashers. The panel shows which common appliances fit, such as the Xiaomi 9 kg washer dryer. Add the appliance itself from Furniture; it slides under the worktop.</li>
+          <li><b>Cover panels and fillers</b> close gaps at the ends of runs. Type any size.</li>
+          <li><b>Parts list…</b> lists every frame, front, fitting, worktop and leg. Copy it into the IKEA planner.</li>
+        </ul>
         <p><b>Furniture</b> adds appliances and furniture as boxes. You can swap any box for a free .glb model.</p>
         <p>Drag an item to move it; it snaps to walls and neighbours (hold <K>Shift</K> to place freely). <K>R</K> rotates 90°, arrow keys nudge 10 mm (<K>Shift</K> for 100 mm), <K>D</K> duplicates, <K>Del</K> deletes. <K>W</K> cycles walls between full, low and off.</p>
         <p><b>Turning furniture:</b> drag the blue ring around the selected item. It steps in 15° and squares up to a nearby wall when you get close (<K>Shift</K> turns freely). Dragging near a wall pulls the item flush without turning it, as long as it is already square to that wall. Orange lines show the gap to each wall while you drag.</p>
