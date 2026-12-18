@@ -19,13 +19,22 @@ export const ROOM_TYPES = [
 export type RoomType = (typeof ROOM_TYPES)[number]
 
 /** A traced line on the plan (e.g. one face of a wall). Walls of any thickness are drawn as two lines. */
-export interface Line {
+export interface Line extends LayerFlags {
   id: string
   a: Vec2
   b: Vec2
+  /** Optional name shown in the layers panel. */
+  name?: string
 }
 
-export interface Room {
+/** Shown or hidden, locked or free: set from the layers panel. */
+export interface LayerFlags {
+  hidden?: boolean
+  /** Locked things can't be clicked, moved or deleted on the canvas. */
+  locked?: boolean
+}
+
+export interface Room extends LayerFlags {
   id: string
   type: RoomType
   name: string
@@ -59,8 +68,10 @@ export const defaultFinishes = (): Finishes => ({
 })
 
 /** Placed objects (cabinets, furniture) — filled in by later steps. */
-export interface PlacedItem {
+export interface PlacedItem extends LayerFlags {
   id: string
+  /** Optional name shown in the layers panel (furniture keeps its name in props.name). */
+  name?: string
   kind: string
   position: Vec2
   elevation: number

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+/** Matches the bottom-sheet breakpoint in index.css. */
+const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false
+
 /**
  * A side panel on wide screens. On narrow screens (see index.css) it becomes a
  * bottom sheet: tap or swipe the handle up to open it, down to close it.
@@ -8,31 +11,40 @@ export function Panel({
   className,
   title,
   openOn,
+  initialOpen = false,
+  onOpenChange,
   children,
 }: {
   className: string
   title: string
   /** Opens the sheet whenever this value changes to something truthy, e.g. a selection id. */
   openOn?: unknown
+  initialOpen?: boolean
+  onOpenChange?: (open: boolean) => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(initialOpen)
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    onOpenChange?.(v)
+  }
   const swipe = useRef<{ y: number; id: number } | null>(null)
 
   const [lastOpenOn, setLastOpenOn] = useState(openOn)
   if (openOn !== lastOpenOn) {
     setLastOpenOn(openOn)
-    if (openOn) setOpen(true)
+    if (openOn) setOpenState(true)
   }
 
-  // Only one sheet open at a time: close when another one opens.
+  // Only one sheet open at a time on narrow screens: close when another one opens.
+  // (On wide screens panels sit side by side, so they leave each other alone.)
   useEffect(() => {
-    const other = (e: Event) => (e as CustomEvent).detail !== title && setOpen(false)
+    const other = (e: Event) => (e as CustomEvent).detail !== title && narrow() && setOpenState(false)
     window.addEventListener('hdbp:sheet', other)
     return () => window.removeEventListener('hdbp:sheet', other)
   }, [title])
   useEffect(() => {
-    if (open) window.dispatchEvent(new CustomEvent('hdbp:sheet', { detail: title }))
+    if (open && narrow()) window.dispatchEvent(new CustomEvent('hdbp:sheet', { detail: title }))
   }, [open, title])
 
   return (

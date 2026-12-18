@@ -1,11 +1,13 @@
-import type { Line, Vec2 } from './types'
+import type { LayerFlags, Line, Vec2 } from './types'
 import { newId } from './types'
 
 export type DoorType = 'single' | 'double' | 'sliding' | 'shelter'
 export type WindowType = 'casement' | 'sliding' | 'bay'
 
-export interface Opening {
+export interface Opening extends LayerFlags {
   id: string
+  /** Optional name shown in the layers panel. */
+  name?: string
   kind: 'door' | 'window'
   type: DoorType | WindowType
   /** Span along one wall face. */
