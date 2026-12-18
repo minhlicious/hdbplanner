@@ -110,6 +110,8 @@ button:disabled { opacity: .5; cursor: default; }
 .menu-toggle { display: none; position: relative; }
 .dirty-dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .present-btn { margin-left: 12px; }
+button.icon { display: inline-flex; align-items: center; justify-content: center; padding-left: 10px; padding-right: 10px; }
+button.icon svg { display: block; }
 .present-btn + .tabs { margin-left: 8px; }
 
 /* key badge inside buttons */
@@ -274,6 +276,6 @@ button:has(> kbd.hint) { white-space: nowrap; }
 .presenting .editor2d, .presenting .view3d { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .present-exit {
   position: fixed; z-index: 30; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
-  background: #000a; color: #fff; border: none; border-radius: 999px; padding: 6px 14px; font-size: 13px; opacity: .75;
+  width: 40px; height: 40px; padding: 0; background: #000a; color: #fff; border: none; border-radius: 50%; opacity: .75;
 }
 .present-exit:hover { background: #000c; opacity: 1; }
