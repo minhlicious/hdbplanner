@@ -508,7 +508,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
 
 
   return (
-    <div className="view3d">
+    <div className={`view3d${walk ? ' walking' : ''}`}>
       <Panel className="catalog" title="Items" side="left">
         <div className="seg">
           <button className={tab === 'cabinets' ? 'active' : ''} onClick={() => setTab('cabinets')}>Cabinets</button>

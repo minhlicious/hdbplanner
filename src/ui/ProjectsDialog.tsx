@@ -82,7 +82,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
         {list.length === 0 ? (
           <p className="muted">No saved projects yet.</p>
         ) : (
-          <table>
+          <table className="projects">
             <tbody>
               {list.map((m) => (
                 <tr key={m.id} className={m.id === project.id ? 'current' : ''}>
