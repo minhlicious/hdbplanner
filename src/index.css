@@ -226,3 +226,11 @@ button:has(> kbd.hint) { white-space: nowrap; }
   .dialog { padding: 12px 14px; }
   .dialog .row { flex-wrap: wrap; }
 }
+/* Google account / cloud sync */
+.account { position: relative; }
+.account summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+.account summary::-webkit-details-marker { display: none; }
+.account summary img { width: 20px; height: 20px; border-radius: 50%; }
+.account .sync-error, .account .sync-reconnect { color: #b3261e; }
+.account .sync-syncing { color: #6b7280; }
+.account-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 8px; width: 240px; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px #0002; font-size: 13px; }
