@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as g from '../model/geometry'
-import { newId, ROOM_TYPES, type Project, type RoomType, type Vec2 } from '../model/types'
+import { newId, ROOM_TYPES, type LayerFlags, type Project, type RoomType, type Vec2 } from '../model/types'
 import { useStore } from '../state/store'
 import { deleteImage, putImage } from '../storage/projects'
 import { isCabinet } from '../model/catalog'
@@ -23,6 +23,9 @@ import { roomFromLines } from '../model/roomFromLines'
 import { useBackground } from './useBackground'
 import { useDetector } from './useDetector'
 import { getSetting, setSetting } from '../storage/settings'
+import { LAYER_VIEW, pickable, visible } from '../model/layers'
+import { LayersPanel } from '../ui/LayersPanel'
+import { useUi } from '../state/ui'
 
 type Tool = 'select' | 'line' | 'room' | 'door' | 'window' | 'calibrate'
 type Selection = { kind: 'line' | 'room' | 'opening'; id: string } | null
@@ -50,13 +53,14 @@ function setPoint(p: Project, r: PointRef, v: Vec2) {
     if (room) room.polygon[r.index] = v
   }
 }
-function allPointRefs(p: Project): PointRef[] {
+/** Every line end and room corner, optionally only of lines and rooms that pass `keep`. */
+function allPointRefs(p: Project, keep: (x: LayerFlags) => boolean = () => true): PointRef[] {
   return [
-    ...p.lines.flatMap((w) => [
+    ...p.lines.filter(keep).flatMap((w) => [
       { kind: 'line', id: w.id, end: 'a' } as const,
       { kind: 'line', id: w.id, end: 'b' } as const,
     ]),
-    ...p.rooms.flatMap((r) => r.polygon.map((_, index) => ({ kind: 'room', id: r.id, index }) as const)),
+    ...p.rooms.filter(keep).flatMap((r) => r.polygon.map((_, index) => ({ kind: 'room', id: r.id, index }) as const)),
   ]
 }
 const fmtLen = (mm: number) => `${(mm / 1000).toFixed(2)} m`
@@ -70,6 +74,18 @@ export function Editor2D() {
   const [draft, setDraft] = useState<Vec2[]>([])
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const [selection, setSelection] = useState<Selection>(null)
+  const selectedFlags: LayerFlags | undefined = selection
+    ? (selection.kind === 'line' ? project.lines : selection.kind === 'room' ? project.rooms : project.openings).find((x) => x.id === selection.id)
+    : undefined
+  const visibleLines = project.lines.filter(visible)
+  // Select whatever the layers panel picked while 3D was showing.
+  const focus = useUi((u) => u.focus)
+  useEffect(() => {
+    if (!focus || LAYER_VIEW[focus.kind] !== '2d') return
+    setTool('select')
+    setSelection({ kind: focus.kind as 'line' | 'room' | 'opening', id: focus.id })
+    useUi.getState().focusOn(null)
+  }, [focus])
   const [roomType, setRoomType] = useState<RoomType>('Living')
   const [doorType, setDoorType] = useState<DoorType>('single')
   const [windowType, setWindowType] = useState<WindowType>('casement')
@@ -160,7 +176,7 @@ export function Editor2D() {
 
   const snapCandidates = () => {
     const exclude = new Set(drag.current?.refs.map((r) => JSON.stringify(r)))
-    const pts = allPointRefs(project)
+    const pts = allPointRefs(project, visible)
       .filter((r) => !exclude.has(JSON.stringify(r)))
       .map((r) => getPoint(project, r)!)
     return [...pts, ...draft, ...extraSnapPoints]
@@ -238,7 +254,7 @@ export function Editor2D() {
   }
 
   const deleteSelection = () => {
-    if (!selection) return
+    if (!selection || selectedFlags?.locked) return
     update((p) => {
       if (selection.kind === 'line') p.lines = p.lines.filter((w) => w.id !== selection.id)
       else if (selection.kind === 'opening') p.openings = p.openings.filter((o) => o.id !== selection.id)
@@ -260,17 +276,17 @@ export function Editor2D() {
 
   const hitTest = (w: Vec2, touch = false): Selection => {
     const tol = (touch ? 14 : 6) / view.s
-    const opening = [...project.openings].reverse().find((o) => g.pointInPolygon(w, openingRect(o)) || g.distToSegment(w, o.a, o.b) <= tol)
+    const opening = project.openings.filter(pickable).reverse().find((o) => g.pointInPolygon(w, openingRect(o)) || g.distToSegment(w, o.a, o.b) <= tol)
     if (opening) return { kind: 'opening', id: opening.id }
-    const line = [...project.lines].reverse().find((x) => g.distToSegment(w, x.a, x.b) <= tol)
+    const line = project.lines.filter(pickable).reverse().find((x) => g.distToSegment(w, x.a, x.b) <= tol)
     if (line) return { kind: 'line', id: line.id }
-    const room = [...project.rooms].reverse().find((r) => g.pointInPolygon(w, r.polygon))
+    const room = project.rooms.filter(pickable).reverse().find((r) => g.pointInPolygon(w, r.polygon))
     return room ? { kind: 'room', id: room.id } : null
   }
 
   /** Handle points shown for the current selection. */
   const handles: { ref: PointRef; p: Vec2 }[] = useMemo(() => {
-    if (!selection) return []
+    if (!selection || selectedFlags?.locked || selectedFlags?.hidden) return []
     if (selection.kind === 'line') {
       const w = project.lines.find((x) => x.id === selection.id)
       return w
@@ -279,7 +295,7 @@ export function Editor2D() {
     }
     const r = project.rooms.find((x) => x.id === selection.id)
     return r ? r.polygon.map((p, index) => ({ ref: { kind: 'room', id: r.id, index } as PointRef, p })) : []
-  }, [selection, project])
+  }, [selection, project, selectedFlags])
 
   /** Fingers and pens currently on the canvas, in client px. */
   const touches = useRef(new Map<number, Vec2>())
@@ -293,8 +309,8 @@ export function Editor2D() {
     const tol = (touch ? 22 : 8) / view.s
     const h = handles.find((h) => g.dist(h.p, raw) <= tol)
     if (!h) return false
-    // Move every point coincident with the grabbed handle (keeps joints connected).
-    const refs = allPointRefs(project).filter((r) => g.same(getPoint(project, r)!, h.p))
+    // Move every point coincident with the grabbed handle (keeps joints connected), but never a locked one.
+    const refs = allPointRefs(project, pickable).filter((r) => g.same(getPoint(project, r)!, h.p))
     let anchor: Vec2 | undefined
     if (h.ref.kind === 'line') {
       const w = project.lines.find((x) => x.id === h.ref.id)!
@@ -567,7 +583,7 @@ export function Editor2D() {
               />
             )}
 
-            {project.rooms.map((r) => {
+            {project.rooms.filter(visible).map((r) => {
               const c = g.polygonCentroid(r.polygon)
               return (
                 <g key={r.id}>
@@ -588,7 +604,7 @@ export function Editor2D() {
               )
             })}
 
-            {project.items.filter(isFurniture).map((f) => (
+            {project.items.filter(isFurniture).filter(visible).map((f) => (
               <g key={f.id} style={{ pointerEvents: 'none' }}>
                 <polygon
                   points={footprint(f).map((p) => `${p.x},${p.y}`).join(' ')}
@@ -602,7 +618,7 @@ export function Editor2D() {
                 </text>
               </g>
             ))}
-            {project.cabinets.filter(isCabinet).map((c) => {
+            {project.cabinets.filter(isCabinet).filter(visible).map((c) => {
               // Wall cabinets hang above and appliance spaces are empty: draw both dashed.
               const dashed = ['wall', 'wallcorner', 'gap'].includes(c.props.category)
               return (
@@ -625,7 +641,7 @@ export function Editor2D() {
             })}
 
             {/* White halo under each line keeps it readable over dark or grey scans. */}
-            {project.lines.map((w) => (
+            {visibleLines.map((w) => (
               <line
                 key={`h${w.id}`}
                 x1={w.a.x}
@@ -638,7 +654,7 @@ export function Editor2D() {
                 strokeLinecap="round"
               />
             ))}
-            {project.lines.map((w) => (
+            {visibleLines.map((w) => (
               <line
                 key={w.id}
                 x1={w.a.x}
@@ -663,7 +679,7 @@ export function Editor2D() {
               </text>
             )}
 
-            {project.openings.map((o) => (
+            {project.openings.filter(visible).map((o) => (
               <OpeningSymbol key={o.id} o={o} px={px} selected={selOpening?.id === o.id} />
             ))}
 
@@ -725,6 +741,12 @@ export function Editor2D() {
             )}
           </g>
         </svg>
+        <LayersPanel view="2d" selected={selection?.id ?? null} onSelect={(r) => {
+          if (!r) return setSelection(null)
+          setTool('select')
+          setDraft([])
+          setSelection({ kind: r.kind as 'line' | 'room' | 'opening', id: r.id })
+        }} />
         {/* Touch stand-ins for keyboard and double-click actions. */}
         <div className="touchbar" onPointerDown={(e) => e.stopPropagation()}>
           <button onClick={undo}>Undo</button>
@@ -735,7 +757,7 @@ export function Editor2D() {
               Done
             </button>
           )}
-          {selection && tool === 'select' && <button className="danger" onClick={deleteSelection}>Delete</button>}
+          {selection && tool === 'select' && !selectedFlags?.locked && <button className="danger" onClick={deleteSelection}>Delete</button>}
           {tool !== 'select' && (
             <button className={freeAngle ? 'active' : ''} onClick={() => setFreeAngle((v) => !v)} title="Free angle (same as holding Shift)">
               Free angle
@@ -984,7 +1006,7 @@ export function Editor2D() {
                 Flip to other wall face
               </button>
             )}
-            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete {selOpening.kind} <Kbd k="Del" /></button>
+            <button className="danger" onClick={deleteSelection} disabled={!!selectedFlags?.locked} title={selectedFlags?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete {selOpening.kind} <Kbd k="Del" /></button>
           </section>
         )}
 
@@ -992,7 +1014,7 @@ export function Editor2D() {
           <section>
             <h3>Line</h3>
             <p>Length: {fmtLen(g.dist(selLine.a, selLine.b))}</p>
-            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete line <Kbd k="Del" /></button>
+            <button className="danger" onClick={deleteSelection} disabled={!!selectedFlags?.locked} title={selectedFlags?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete line <Kbd k="Del" /></button>
           </section>
         )}
 
@@ -1028,7 +1050,7 @@ export function Editor2D() {
             >
               Calibrate from this room's area…
             </button>
-            <button className="danger" onClick={deleteSelection} title="Delete (Del)">Delete room <Kbd k="Del" /></button>
+            <button className="danger" onClick={deleteSelection} disabled={!!selectedFlags?.locked} title={selectedFlags?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete room <Kbd k="Del" /></button>
           </section>
         )}
 

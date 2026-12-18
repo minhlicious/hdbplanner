@@ -109,6 +109,22 @@ const SECTIONS: Section[] = [
     ),
   },
   {
+    id: 'layers',
+    title: 'Layers',
+    body: (
+      <>
+        <p>The <b>Layers</b> box (a bottom sheet on phones) lists everything you've added: walls, rooms, doors and windows, cabinets and furniture.</p>
+        <ul>
+          <li>Tap a name to select it. A cabinet picked in 2D (or a wall picked in 3D) switches views for you.</li>
+          <li>The <b>eye</b> hides it in both views. The eye on a group heading hides the whole group.</li>
+          <li>The <b>lock</b> stops it being clicked, dragged or deleted on the canvas. You can still pick it from the list.</li>
+          <li>Tap a selected name again (or double-click) to rename it.</li>
+        </ul>
+        <p>Hidden and locked are saved with the project.</p>
+      </>
+    ),
+  },
+  {
     id: 'save',
     title: 'Saving and projects',
     body: (

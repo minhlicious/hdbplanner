@@ -20,6 +20,9 @@ import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furnitur
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
 import { Panel } from '../ui/Panel'
+import { LayersPanel } from '../ui/LayersPanel'
+import { LAYER_VIEW, visible } from '../model/layers'
+import { useUi } from '../state/ui'
 import { Kbd } from '../ui/Kbd'
 import { Backdrop } from './Backdrop'
 import { floorTexture, SUN, paintedWallGeometry, roomFloor } from './finishes'
@@ -242,7 +245,8 @@ export default function View3D() {
   const controls = useRef<OrbitImpl>(null)
   const [walk, setWalk] = useState(false)
   const walkInput = useRef(newWalkInput())
-  const rects = useMemo(() => wallMass(project.lines, project.rooms, project.openings), [project.lines, project.rooms, project.openings])
+  const visibleLines = useMemo(() => project.lines.filter(visible), [project.lines])
+  const rects = useMemo(() => wallMass(visibleLines, project.rooms, project.openings), [visibleLines, project.rooms, project.openings])
   const fin = project.finishes
   const drag = useRef<{ mode: 'move' | 'rotate'; id: string; offset: Vec2; startAngle: number; startRot: number; carried: Carried[] } | null>(null)
   const [dragMode, setDragMode] = useState<'move' | 'rotate' | null>(null)
@@ -252,14 +256,21 @@ export default function View3D() {
   const [notice, setNotice] = useState('')
   const glbInput = useRef<HTMLInputElement>(null)
   const attachInput = useRef<HTMLInputElement>(null)
-  const cabinets = project.cabinets.filter(isCabinet)
-  const furniture = project.items.filter(isFurniture)
+  const cabinets = project.cabinets.filter(isCabinet).filter(visible)
+  const furniture = project.items.filter(isFurniture).filter(visible)
   const selectedItem = findItem(project, selectedId)
   const selected = selectedItem && isCabinet(selectedItem) ? selectedItem : undefined
   const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
   const bounds = useMemo(() => planBounds(project), [project])
-  const runs = useMemo(() => worktopRuns(project.cabinets), [project.cabinets])
-  const clashes = useMemo(() => overlapping([...project.cabinets, ...project.items]), [project.cabinets, project.items])
+  const runs = useMemo(() => worktopRuns(project.cabinets.filter(visible)), [project.cabinets])
+  const clashes = useMemo(() => overlapping([...project.cabinets, ...project.items].filter(visible)), [project.cabinets, project.items])
+  // Select whatever the layers panel picked while 2D was showing.
+  const focus = useUi((u) => u.focus)
+  useEffect(() => {
+    if (!focus || LAYER_VIEW[focus.kind] !== '3d') return
+    setSelectedId(focus.id)
+    useUi.getState().focusOn(null)
+  }, [focus])
   const wallHeight = walls === 'full' || walk ? project.ceilingHeight : LOW_WALL
 
   /** Where the pointer ray meets the horizontal plane at `height` mm, in plan coordinates. */
@@ -272,6 +283,7 @@ export default function View3D() {
     if (e.button !== 0) return
     e.stopPropagation()
     setSelectedId(c.id)
+    if (c.locked) return // locked: select only, never move
     const all = [...project.cabinets, ...project.items]
     const carried = carriedBy(c, stackedOn(c, all))
     // Offset between the grab point on the floor and the item centre; for turning, the starting pointer angle.
@@ -354,7 +366,7 @@ export default function View3D() {
   const transformSelected = (fn: (i: PlacedItem) => void) =>
     update((p) => {
       const i = findItem(p, selectedId)
-      if (!i) return
+      if (!i || i.locked) return
       const carried = carriedBy(i, stackedOn(i, [...p.cabinets, ...p.items]))
       fn(i)
       applyCarried(i, carried, (id) => findItem(p, id))
@@ -427,7 +439,7 @@ export default function View3D() {
   }
 
   const remove = () => {
-    if (!selectedItem) return
+    if (!selectedItem || selectedItem.locked) return
     const id = selectedItem.id
     update((p) => {
       p.cabinets = p.cabinets.filter((c) => c.id !== id)
@@ -569,9 +581,9 @@ export default function View3D() {
             <meshStandardMaterial color="#c9ccd1" roughness={1} transparent={fin.backdrop} opacity={fin.backdrop ? 0 : 1} depthWrite={!fin.backdrop} />
           </mesh>
           {showPlan && <PlanImage project={project} />}
-          {project.rooms.map((r) => <RoomFloor key={r.id} room={r} finishes={fin} ceiling={walk ? project.ceilingHeight : undefined} />)}
+          {project.rooms.filter(visible).map((r) => <RoomFloor key={r.id} room={r} finishes={fin} ceiling={walk ? project.ceilingHeight : undefined} />)}
           {(walls !== 'off' || walk) && (
-            <Walls lines={project.lines} rooms={project.rooms} openings={project.openings} height={wallHeight} rects={rects} finishes={fin} />
+            <Walls lines={visibleLines} rooms={project.rooms} openings={project.openings.filter(visible)} height={wallHeight} rects={rects} finishes={fin} />
           )}
           {cabinets.map((c) => (
             <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} showFronts={showFronts} onGrab={onGrab} />
@@ -581,11 +593,12 @@ export default function View3D() {
             <FurnitureObject key={f.id} f={f} selected={f.id === selectedId} onGrab={onGrab} />
           ))}
           {[...cabinets, ...furniture].filter((i) => clashes.has(i.id)).map((i) => <OverlapBox key={i.id} i={i} />)}
-          {selectedF && dragMode !== 'move' && (
+          {selectedF && !selectedF.locked && dragMode !== 'move' && (
             <RotateRing i={selectedF} active={dragMode === 'rotate'} onGrab={(e) => startDrag(e, selectedF, 'rotate')} />
           )}
           {dragMode === 'move' && selectedItem && <WallGapLines i={selectedItem} lines={project.lines} />}
         </Canvas>
+        {!walk && <LayersPanel view="3d" selected={selectedId} onSelect={(r) => setSelectedId(r?.id ?? null)} />}
         {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} />}
         {project.lines.length === 0 && (
           <p className="stage-hint muted">Trace walls in the 2D plan first; cabinets snap to them here.</p>
@@ -601,7 +614,7 @@ export default function View3D() {
               <div className="row wrap">
                 <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
                 <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
-                <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
+                <button className="danger" onClick={remove} disabled={!!selectedItem?.locked} title={selectedItem?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete <Kbd k="Del" /></button>
               </div>
             }
           />
@@ -672,7 +685,7 @@ export default function View3D() {
             <div className="row">
               <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
               <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
-              <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
+              <button className="danger" onClick={remove} disabled={!!selectedItem?.locked} title={selectedItem?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete <Kbd k="Del" /></button>
             </div>
           </section>
         ) : (
