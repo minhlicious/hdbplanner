@@ -126,6 +126,18 @@ button.active kbd.hint { color: var(--accent); border-color: #b6cde8; background
 .keytable td { padding: 3px 12px 3px 0; border: none !important; }
 button:has(> kbd.hint) { white-space: nowrap; }
 
+.gap-label {
+  background: #fff;
+  color: #d9480f;
+  border: 1px solid #d9480f;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* ---------- finishes + walk mode ---------- */
 .sidebar .field { font-size: 13px; margin: 10px 0 6px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
