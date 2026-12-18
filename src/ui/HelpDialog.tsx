@@ -119,6 +119,25 @@ const SECTIONS: Section[] = [
     ),
   },
   {
+    id: 'touch',
+    title: 'Tablet and phone',
+    body: (
+      <>
+        <h4>Install as an app</h4>
+        <p>On iPhone or iPad, open the site in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. On Android Chrome, tap the menu, then <b>Install app</b>. It opens full screen and works offline.</p>
+        <p>The app updates itself: it checks for a new version when you open it, when you switch back to it and every 30 minutes. With no unsaved changes it reloads at once; otherwise a bar asks you to save first. The version (date and commit) is shown under the top bar.</p>
+        <h4>2D plan</h4>
+        <ul>
+          <li><b>Tap</b> to place a point or select. <b>Drag one finger</b> on empty space to pan, or drag a handle to move it.</li>
+          <li><b>Pinch</b> to zoom, and drag two fingers to pan.</li>
+          <li>The floating bar has <b>Undo</b>, <b>Redo</b>, <b>Back</b> (remove the last point), <b>Done</b> (finish a line or room), <b>Delete</b>, <b>Free angle</b> (same as holding Shift) and <b>Fit</b>.</li>
+        </ul>
+        <h4>3D view</h4>
+        <p>One finger orbits, two fingers zoom and pan. Drag an item to move it. On narrow screens the panels are sheets at the bottom: tap or swipe up <b>Add items</b> or <b>Properties</b>.</p>
+      </>
+    ),
+  },
+  {
     id: 'keys',
     title: 'Keyboard shortcuts',
     body: (

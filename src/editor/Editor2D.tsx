@@ -7,6 +7,7 @@ import { isCabinet } from '../model/catalog'
 import { isFurniture } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
+import { Panel } from '../ui/Panel'
 import { Kbd } from '../ui/Kbd'
 import { OpeningSymbol } from './OpeningSymbol'
 import {
@@ -74,6 +75,7 @@ export function Editor2D() {
   const [windowType, setWindowType] = useState<WindowType>('casement')
   const [roomFromImage, setRoomFromImage] = useState(false)
   const [space, setSpace] = useState(false)
+  const [freeAngle, setFreeAngle] = useState(false) // touch stand-in for holding Shift
   const [snapOn, setSnapOn] = useState(() => getSetting('hdbp:snap') !== 'off')
   const [lineWidth, setLineWidth] = useState(() => Number(getSetting('hdbp:lineWidth')) || 4)
   const toggleSnap = () =>
@@ -256,8 +258,8 @@ export function Editor2D() {
 
   /* ---------------- pointer & keys ---------------- */
 
-  const hitTest = (w: Vec2): Selection => {
-    const tol = 6 / view.s
+  const hitTest = (w: Vec2, touch = false): Selection => {
+    const tol = (touch ? 14 : 6) / view.s
     const opening = [...project.openings].reverse().find((o) => g.pointInPolygon(w, openingRect(o)) || g.distToSegment(w, o.a, o.b) <= tol)
     if (opening) return { kind: 'opening', id: opening.id }
     const line = [...project.lines].reverse().find((x) => g.distToSegment(w, x.a, x.b) <= tol)
@@ -279,36 +281,36 @@ export function Editor2D() {
     return r ? r.polygon.map((p, index) => ({ ref: { kind: 'room', id: r.id, index } as PointRef, p })) : []
   }, [selection, project])
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    svgRef.current?.setPointerCapture(e.pointerId)
-    if (e.button === 1 || e.button === 2 || space) {
-      pan.current = { x: e.clientX, y: e.clientY, view }
-      return
+  /** Fingers and pens currently on the canvas, in client px. */
+  const touches = useRef(new Map<number, Vec2>())
+  /** A one-finger press that becomes a tap on release, or a pan if it moves. */
+  const tap = useRef<{ id: number; x: number; y: number; raw: Vec2; free: boolean } | null>(null)
+  const pinch = useRef<{ d: number; mid: Vec2; view: View } | null>(null)
+  const lastPointer = useRef('mouse')
+  const isTouch = (e: React.PointerEvent) => e.pointerType === 'touch' || e.pointerType === 'pen'
+
+  const grabHandle = (raw: Vec2, touch: boolean) => {
+    const tol = (touch ? 22 : 8) / view.s
+    const h = handles.find((h) => g.dist(h.p, raw) <= tol)
+    if (!h) return false
+    // Move every point coincident with the grabbed handle (keeps joints connected).
+    const refs = allPointRefs(project).filter((r) => g.same(getPoint(project, r)!, h.p))
+    let anchor: Vec2 | undefined
+    if (h.ref.kind === 'line') {
+      const w = project.lines.find((x) => x.id === h.ref.id)!
+      anchor = h.ref.end === 'a' ? w.b : w.a
     }
-    if (e.button !== 0) return
-    const raw = toWorld(e)
+    checkpoint()
+    drag.current = { refs, anchor }
+    return true
+  }
+
+  /** Apply the current tool at a world point (a click, or a tap on touch). */
+  const act = (raw: Vec2, free: boolean, touch: boolean) => {
     const last = draft.at(-1)
+    if (tool === 'select') return setSelection(hitTest(raw, touch))
 
-    if (tool === 'select') {
-      const tol = 8 / view.s
-      const h = handles.find((h) => g.dist(h.p, raw) <= tol)
-      if (h) {
-        // Move every point coincident with the grabbed handle (keeps joints connected).
-        const refs = allPointRefs(project).filter((r) => g.same(getPoint(project, r)!, h.p))
-        let anchor: Vec2 | undefined
-        if (h.ref.kind === 'line') {
-          const w = project.lines.find((x) => x.id === h.ref.id)!
-          anchor = h.ref.end === 'a' ? w.b : w.a
-        }
-        checkpoint()
-        drag.current = { refs, anchor }
-        return
-      }
-      setSelection(hitTest(raw))
-      return
-    }
-
-    const p = snap(raw, last, e.shiftKey)
+    const p = snap(raw, last, free)
     if (tool === 'line') {
       if (last && !g.same(last, p)) {
         update((d) => void d.lines.push({ id: newId(), a: last, b: p }))
@@ -343,23 +345,94 @@ export function Editor2D() {
     }
   }
 
+  const startPinch = () => {
+    const [a, b] = [...touches.current.values()]
+    const r = svgRef.current!.getBoundingClientRect()
+    pinch.current = { d: g.dist(a, b) || 1, mid: { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }, view }
+  }
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    svgRef.current?.setPointerCapture(e.pointerId)
+    lastPointer.current = e.pointerType
+    if (isTouch(e)) {
+      // One finger taps or drags, two fingers pinch-zoom and pan.
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (touches.current.size === 2) {
+        tap.current = null
+        pan.current = null
+        drag.current = null
+        setCursor(null)
+        return startPinch()
+      }
+      if (touches.current.size > 2) return
+      const raw = toWorld(e)
+      if (tool === 'select' && grabHandle(raw, true)) return
+      tap.current = { id: e.pointerId, x: e.clientX, y: e.clientY, raw, free: freeAngle }
+      if (tool !== 'select') setCursor(snap(raw, draft.at(-1), freeAngle))
+      return
+    }
+    if (e.button === 1 || e.button === 2 || space) {
+      pan.current = { x: e.clientX, y: e.clientY, view }
+      return
+    }
+    if (e.button !== 0) return
+    const raw = toWorld(e)
+    if (tool === 'select' && grabHandle(raw, false)) return
+    act(raw, e.shiftKey || freeAngle, false)
+  }
+
   const onPointerMove = (e: React.PointerEvent) => {
+    if (isTouch(e) && touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pinch.current) {
+        if (touches.current.size < 2) return
+        const [a, b] = [...touches.current.values()]
+        const r = svgRef.current!.getBoundingClientRect()
+        const { d, mid, view: v } = pinch.current
+        const m = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }
+        const s = Math.min(2, Math.max(0.005, (v.s * g.dist(a, b)) / d))
+        // Keep the world point that was under the fingers' midpoint under it.
+        const wx = (mid.x - v.tx) / v.s, wy = (mid.y - v.ty) / v.s
+        setView({ s, tx: m.x - wx * s, ty: m.y - wy * s })
+        return
+      }
+      const t = tap.current
+      if (t && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) {
+        // The finger moved: this is a one-finger pan, not a tap.
+        tap.current = null
+        setCursor(null)
+        pan.current = { x: t.x, y: t.y, view }
+      }
+      if (tap.current && tool !== 'select') setCursor(snap(toWorld(e), draft.at(-1), freeAngle))
+    }
     if (pan.current) {
       const { x, y, view: v } = pan.current
       setView({ ...v, tx: v.tx + e.clientX - x, ty: v.ty + e.clientY - y })
       return
     }
+    if (isTouch(e) && !drag.current) return
     const raw = toWorld(e)
     if (drag.current) {
-      const p = snap(raw, drag.current.anchor, e.shiftKey)
+      const p = snap(raw, drag.current.anchor, e.shiftKey || freeAngle)
       const refs = drag.current.refs
       update((d) => refs.forEach((r) => setPoint(d, r, p)), { history: false })
       return
     }
-    setCursor(tool === 'select' ? raw : snap(raw, draft.at(-1), e.shiftKey))
+    setCursor(tool === 'select' ? raw : snap(raw, draft.at(-1), e.shiftKey || freeAngle))
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (isTouch(e)) {
+      touches.current.delete(e.pointerId)
+      if (pinch.current) {
+        // Wait until every finger is up before the next gesture.
+        if (touches.current.size === 0) pinch.current = null
+        return
+      }
+      const t = tap.current
+      tap.current = null
+      if (t && t.id === e.pointerId && e.type === 'pointerup') act(t.raw, t.free, true)
+    }
     pan.current = null
     drag.current = null
   }
@@ -442,8 +515,8 @@ export function Editor2D() {
           </button>
         ))}
         <span className="sep" />
-        <button onClick={undo} title="Undo (Ctrl+Z)">Undo <Kbd k="Ctrl+Z" /></button>
-        <button onClick={redo} title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo <Kbd k="Ctrl+Y" /></button>
+        <button className="desk-only" onClick={undo} title="Undo (Ctrl+Z)">Undo <Kbd k="Ctrl+Z" /></button>
+        <button className="desk-only" onClick={redo} title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo <Kbd k="Ctrl+Y" /></button>
         <button onClick={fit} title="Fit to view (F)">Fit <Kbd k="F" /></button>
         <span className="sep" />
         <button className={snapOn ? 'active' : ''} onClick={toggleSnap} title="Toggle snapping (S)">
@@ -451,203 +524,228 @@ export function Editor2D() {
         </button>
       </div>
 
-      <svg
-        ref={svgRef}
-        className={`canvas tool-${tool}${space ? ' panning' : ''}`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={() => setCursor(null)}
-        onWheel={onWheel}
-        onDoubleClick={() => tool === 'room' && draft.length >= 3 ? addRoom(draft) : finishDraft()}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <defs>
-          <pattern
-            id="grid"
-            width={gridStep * view.s}
-            height={gridStep * view.s}
-            patternUnits="userSpaceOnUse"
-            x={view.tx}
-            y={view.ty}
-          >
-            <path d={`M ${gridStep * view.s} 0 L 0 0 0 ${gridStep * view.s}`} fill="none" stroke="#e5e7eb" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
-        <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
-          {bgImg && bg && (
-            <image
-              href={bgImg.url}
-              x={bg.offset.x}
-              y={bg.offset.y}
-              width={bgImg.w / pxPerMm}
-              height={bgImg.h / pxPerMm}
-              opacity={bg.opacity}
-              style={{ pointerEvents: 'none' }}
-            />
-          )}
+      <div className="canvas-wrap">
+        <svg
+          ref={svgRef}
+          className={`canvas tool-${tool}${space ? ' panning' : ''}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={() => setCursor(null)}
+          onWheel={onWheel}
+          onDoubleClick={() => {
+            if (lastPointer.current !== 'mouse') return // taps use the Done button
+            if (tool === 'room' && draft.length >= 3) addRoom(draft)
+            else finishDraft()
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <defs>
+            <pattern
+              id="grid"
+              width={gridStep * view.s}
+              height={gridStep * view.s}
+              patternUnits="userSpaceOnUse"
+              x={view.tx}
+              y={view.ty}
+            >
+              <path d={`M ${gridStep * view.s} 0 L 0 0 0 ${gridStep * view.s}`} fill="none" stroke="#e5e7eb" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#grid)" />
+          <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
+            {bgImg && bg && (
+              <image
+                href={bgImg.url}
+                x={bg.offset.x}
+                y={bg.offset.y}
+                width={bgImg.w / pxPerMm}
+                height={bgImg.h / pxPerMm}
+                opacity={bg.opacity}
+                style={{ pointerEvents: 'none' }}
+              />
+            )}
 
-          {project.rooms.map((r) => {
-            const c = g.polygonCentroid(r.polygon)
-            return (
-              <g key={r.id}>
+            {project.rooms.map((r) => {
+              const c = g.polygonCentroid(r.polygon)
+              return (
+                <g key={r.id}>
+                  <polygon
+                    points={r.polygon.map((p) => `${p.x},${p.y}`).join(' ')}
+                    fill={ROOM_COLORS[r.type]}
+                    fillOpacity={0.45}
+                    stroke={selRoom?.id === r.id ? 'var(--accent)' : 'none'}
+                    strokeWidth={2 * px}
+                  />
+                  <text x={c.x} y={c.y} fontSize={12 * px} textAnchor="middle" className="label">
+                    <tspan x={c.x}>{r.name}</tspan>
+                    <tspan x={c.x} dy={14 * px} className="muted">
+                      {(g.polygonArea(r.polygon) / 1e6).toFixed(1)} m²
+                    </tspan>
+                  </text>
+                </g>
+              )
+            })}
+
+            {project.items.filter(isFurniture).map((f) => (
+              <g key={f.id} style={{ pointerEvents: 'none' }}>
                 <polygon
-                  points={r.polygon.map((p) => `${p.x},${p.y}`).join(' ')}
-                  fill={ROOM_COLORS[r.type]}
-                  fillOpacity={0.45}
-                  stroke={selRoom?.id === r.id ? 'var(--accent)' : 'none'}
-                  strokeWidth={2 * px}
+                  points={footprint(f).map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill="#fff"
+                  fillOpacity={0.7}
+                  stroke="#9ca3af"
+                  strokeWidth={1 * px}
                 />
-                <text x={c.x} y={c.y} fontSize={12 * px} textAnchor="middle" className="label">
-                  <tspan x={c.x}>{r.name}</tspan>
-                  <tspan x={c.x} dy={14 * px} className="muted">
-                    {(g.polygonArea(r.polygon) / 1e6).toFixed(1)} m²
-                  </tspan>
+                <text x={f.position.x} y={f.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
+                  {f.props.name}
                 </text>
               </g>
-            )
-          })}
+            ))}
+            {project.cabinets.filter(isCabinet).map((c) => {
+              // Wall cabinets hang above and appliance spaces are empty: draw both dashed.
+              const dashed = ['wall', 'wallcorner', 'gap'].includes(c.props.category)
+              return (
+                <g key={c.id} style={{ pointerEvents: 'none' }}>
+                  <polygon
+                    points={footprint(c).map((p) => `${p.x},${p.y}`).join(' ')}
+                    fill={dashed ? 'none' : '#fff'}
+                    fillOpacity={0.8}
+                    stroke="#6b7280"
+                    strokeWidth={1.2 * px}
+                    strokeDasharray={dashed ? `${4 * px} ${3 * px}` : undefined}
+                  />
+                  {c.props.category === 'gap' && (
+                    <text x={c.position.x} y={c.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
+                      {{ washer: 'Washer', dishwasher: 'Dishwasher', fridge: 'Fridge', other: 'Appliance' }[c.props.appliance ?? 'other']}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
 
-          {project.items.filter(isFurniture).map((f) => (
-            <g key={f.id} style={{ pointerEvents: 'none' }}>
-              <polygon
-                points={footprint(f).map((p) => `${p.x},${p.y}`).join(' ')}
-                fill="#fff"
-                fillOpacity={0.7}
-                stroke="#9ca3af"
-                strokeWidth={1 * px}
-              />
-              <text x={f.position.x} y={f.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
-                {f.props.name}
-              </text>
-            </g>
-          ))}
-          {project.cabinets.filter(isCabinet).map((c) => {
-            // Wall cabinets hang above and appliance spaces are empty: draw both dashed.
-            const dashed = ['wall', 'wallcorner', 'gap'].includes(c.props.category)
-            return (
-              <g key={c.id} style={{ pointerEvents: 'none' }}>
-                <polygon
-                  points={footprint(c).map((p) => `${p.x},${p.y}`).join(' ')}
-                  fill={dashed ? 'none' : '#fff'}
-                  fillOpacity={0.8}
-                  stroke="#6b7280"
-                  strokeWidth={1.2 * px}
-                  strokeDasharray={dashed ? `${4 * px} ${3 * px}` : undefined}
-                />
-                {c.props.category === 'gap' && (
-                  <text x={c.position.x} y={c.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
-                    {{ washer: 'Washer', dishwasher: 'Dishwasher', fridge: 'Fridge', other: 'Appliance' }[c.props.appliance ?? 'other']}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-
-          {/* White halo under each line keeps it readable over dark or grey scans. */}
-          {project.lines.map((w) => (
-            <line
-              key={`h${w.id}`}
-              x1={w.a.x}
-              y1={w.a.y}
-              x2={w.b.x}
-              y2={w.b.y}
-              stroke="#fff"
-              strokeOpacity={0.9}
-              strokeWidth={(lineWidth + 3 + (selLine?.id === w.id ? 2 : 0)) * px}
-              strokeLinecap="round"
-            />
-          ))}
-          {project.lines.map((w) => (
-            <line
-              key={w.id}
-              x1={w.a.x}
-              y1={w.a.y}
-              x2={w.b.x}
-              y2={w.b.y}
-              stroke={selLine?.id === w.id ? '#f97316' : '#1d4ed8'}
-              strokeWidth={(lineWidth + (selLine?.id === w.id ? 2 : 0)) * px}
-              strokeLinecap="round"
-            />
-          ))}
-
-          {selLine && (
-            <text
-              x={(selLine.a.x + selLine.b.x) / 2}
-              y={(selLine.a.y + selLine.b.y) / 2 - 8 * px}
-              fontSize={12 * px}
-              textAnchor="middle"
-              className="dim"
-            >
-              {fmtLen(g.dist(selLine.a, selLine.b))}
-            </text>
-          )}
-
-          {project.openings.map((o) => (
-            <OpeningSymbol key={o.id} o={o} px={px} selected={selOpening?.id === o.id} />
-          ))}
-
-          {handles.map((h, i) => (
-            <circle key={i} cx={h.p.x} cy={h.p.y} r={5 * px} className="handle" strokeWidth={1.5 * px} />
-          ))}
-
-          {detectedWorld.map((loop, i) => (
-            <polygon
-              key={`dl${i}`}
-              points={loop.map((p) => `${p.x},${p.y}`).join(' ')}
-              fill="none"
-              stroke="#e11d48"
-              strokeWidth={1.5 * px}
-              strokeDasharray={`${5 * px} ${3 * px}`}
-            />
-          ))}
-          {extraSnapPoints.map((p, i) => (
-            <circle key={`x${i}`} cx={p.x} cy={p.y} r={3 * px} fill="#e11d48" opacity={0.6} />
-          ))}
-
-          {/* Draft preview */}
-          {draft.length > 0 && tool === 'room' && (
-            <polygon
-              points={[...draft, ...(cursor ? [cursor] : [])].map((p) => `${p.x},${p.y}`).join(' ')}
-              fill={ROOM_COLORS[roomType]}
-              fillOpacity={0.3}
-              stroke="var(--accent)"
-              strokeWidth={1.5 * px}
-              strokeDasharray={`${4 * px} ${3 * px}`}
-            />
-          )}
-          {last && cursor && (
-            <>
+            {/* White halo under each line keeps it readable over dark or grey scans. */}
+            {project.lines.map((w) => (
               <line
-                x1={last.x}
-                y1={last.y}
-                x2={cursor.x}
-                y2={cursor.y}
-                stroke={tool === 'calibrate' ? '#e11d48' : 'var(--accent)'}
-                strokeWidth={2 * px}
+                key={`h${w.id}`}
+                x1={w.a.x}
+                y1={w.a.y}
+                x2={w.b.x}
+                y2={w.b.y}
+                stroke="#fff"
+                strokeOpacity={0.9}
+                strokeWidth={(lineWidth + 3 + (selLine?.id === w.id ? 2 : 0)) * px}
+                strokeLinecap="round"
               />
+            ))}
+            {project.lines.map((w) => (
+              <line
+                key={w.id}
+                x1={w.a.x}
+                y1={w.a.y}
+                x2={w.b.x}
+                y2={w.b.y}
+                stroke={selLine?.id === w.id ? '#f97316' : '#1d4ed8'}
+                strokeWidth={(lineWidth + (selLine?.id === w.id ? 2 : 0)) * px}
+                strokeLinecap="round"
+              />
+            ))}
+
+            {selLine && (
               <text
-                x={(last.x + cursor.x) / 2}
-                y={(last.y + cursor.y) / 2 - 10 * px}
+                x={(selLine.a.x + selLine.b.x) / 2}
+                y={(selLine.a.y + selLine.b.y) / 2 - 8 * px}
                 fontSize={12 * px}
                 textAnchor="middle"
                 className="dim"
               >
-                {fmtLen(g.dist(last, cursor))}
+                {fmtLen(g.dist(selLine.a, selLine.b))}
               </text>
-            </>
-          )}
-          {draft.map((p, i) => (
-            <circle key={`d${i}`} cx={p.x} cy={p.y} r={3 * px} fill="var(--accent)" />
-          ))}
-          {cursor && tool !== 'select' && (
-            <circle cx={cursor.x} cy={cursor.y} r={4 * px} fill="none" stroke="var(--accent)" strokeWidth={1.5 * px} />
-          )}
-        </g>
-      </svg>
+            )}
 
-      <aside className="sidebar">
+            {project.openings.map((o) => (
+              <OpeningSymbol key={o.id} o={o} px={px} selected={selOpening?.id === o.id} />
+            ))}
+
+            {handles.map((h, i) => (
+              <circle key={i} cx={h.p.x} cy={h.p.y} r={5 * px} className="handle" strokeWidth={1.5 * px} />
+            ))}
+
+            {detectedWorld.map((loop, i) => (
+              <polygon
+                key={`dl${i}`}
+                points={loop.map((p) => `${p.x},${p.y}`).join(' ')}
+                fill="none"
+                stroke="#e11d48"
+                strokeWidth={1.5 * px}
+                strokeDasharray={`${5 * px} ${3 * px}`}
+              />
+            ))}
+            {extraSnapPoints.map((p, i) => (
+              <circle key={`x${i}`} cx={p.x} cy={p.y} r={3 * px} fill="#e11d48" opacity={0.6} />
+            ))}
+
+            {/* Draft preview */}
+            {draft.length > 0 && tool === 'room' && (
+              <polygon
+                points={[...draft, ...(cursor ? [cursor] : [])].map((p) => `${p.x},${p.y}`).join(' ')}
+                fill={ROOM_COLORS[roomType]}
+                fillOpacity={0.3}
+                stroke="var(--accent)"
+                strokeWidth={1.5 * px}
+                strokeDasharray={`${4 * px} ${3 * px}`}
+              />
+            )}
+            {last && cursor && (
+              <>
+                <line
+                  x1={last.x}
+                  y1={last.y}
+                  x2={cursor.x}
+                  y2={cursor.y}
+                  stroke={tool === 'calibrate' ? '#e11d48' : 'var(--accent)'}
+                  strokeWidth={2 * px}
+                />
+                <text
+                  x={(last.x + cursor.x) / 2}
+                  y={(last.y + cursor.y) / 2 - 10 * px}
+                  fontSize={12 * px}
+                  textAnchor="middle"
+                  className="dim"
+                >
+                  {fmtLen(g.dist(last, cursor))}
+                </text>
+              </>
+            )}
+            {draft.map((p, i) => (
+              <circle key={`d${i}`} cx={p.x} cy={p.y} r={3 * px} fill="var(--accent)" />
+            ))}
+            {cursor && tool !== 'select' && (
+              <circle cx={cursor.x} cy={cursor.y} r={4 * px} fill="none" stroke="var(--accent)" strokeWidth={1.5 * px} />
+            )}
+          </g>
+        </svg>
+        {/* Touch stand-ins for keyboard and double-click actions. */}
+        <div className="touchbar" onPointerDown={(e) => e.stopPropagation()}>
+          <button onClick={undo}>Undo</button>
+          <button onClick={redo}>Redo</button>
+          {draft.length > 0 && <button onClick={() => setDraft(draft.slice(0, -1))}>Back</button>}
+          {draft.length > 0 && (
+            <button className="primary" onClick={() => (tool === 'room' && draft.length >= 3 ? addRoom(draft) : finishDraft())}>
+              Done
+            </button>
+          )}
+          {selection && tool === 'select' && <button className="danger" onClick={deleteSelection}>Delete</button>}
+          {tool !== 'select' && (
+            <button className={freeAngle ? 'active' : ''} onClick={() => setFreeAngle((v) => !v)} title="Free angle (same as holding Shift)">
+              Free angle
+            </button>
+          )}
+          <button onClick={fit}>Fit</button>
+        </div>
+      </div>
+
+      <Panel className="sidebar" title="Plan settings">
         <section>
           <h3>Floor plan image</h3>
           <input
@@ -935,7 +1033,7 @@ export function Editor2D() {
         )}
 
         <section className="help muted">Press ? for help and keyboard shortcuts.</section>
-      </aside>
+      </Panel>
 
     </div>
   )

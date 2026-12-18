@@ -4,6 +4,7 @@ import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
 import { HelpDialog, HELP_SEEN_KEY } from './ui/HelpDialog'
 import { Kbd } from './ui/Kbd'
+import { useAutoUpdate } from './pwa'
 import { AccountButton } from './ui/AccountButton'
 
 const View3D = lazy(() => import('./view3d/View3D'))
@@ -14,6 +15,7 @@ export default function App() {
   const { project, dirty, save, update } = useStore()
   const [showProjects, setShowProjects] = useState(false)
   const [view, setView] = useState<View>('2d')
+  const updatePending = useAutoUpdate()
   // Open the manual once on the first visit.
   const [showHelp, setShowHelp] = useState(() => !localStorage.getItem(HELP_SEEN_KEY))
   const closeHelp = () => {
@@ -90,6 +92,12 @@ export default function App() {
       </main>
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
       {showHelp && <HelpDialog onClose={closeHelp} />}
+      {updatePending && (
+        <div className="update-banner" role="status">
+          New version ready. Save to update.
+          <button className="primary" onClick={save}>Save and update</button>
+        </div>
+      )}
     </div>
   )
 }
