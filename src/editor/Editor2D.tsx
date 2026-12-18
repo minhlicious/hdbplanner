@@ -21,6 +21,7 @@ import {
 import { roomFromLines } from '../model/roomFromLines'
 import { useBackground } from './useBackground'
 import { useDetector } from './useDetector'
+import { getSetting, setSetting } from '../storage/settings'
 
 type Tool = 'select' | 'line' | 'room' | 'door' | 'window' | 'calibrate'
 type Selection = { kind: 'line' | 'room' | 'opening'; id: string } | null
@@ -73,11 +74,11 @@ export function Editor2D() {
   const [windowType, setWindowType] = useState<WindowType>('casement')
   const [roomFromImage, setRoomFromImage] = useState(false)
   const [space, setSpace] = useState(false)
-  const [snapOn, setSnapOn] = useState(() => localStorage.getItem('hdbp:snap') !== 'off')
-  const [lineWidth, setLineWidth] = useState(() => Number(localStorage.getItem('hdbp:lineWidth')) || 4)
+  const [snapOn, setSnapOn] = useState(() => getSetting('hdbp:snap') !== 'off')
+  const [lineWidth, setLineWidth] = useState(() => Number(getSetting('hdbp:lineWidth')) || 4)
   const toggleSnap = () =>
     setSnapOn((v) => {
-      localStorage.setItem('hdbp:snap', v ? 'off' : 'on')
+      setSetting('hdbp:snap', v ? 'off' : 'on')
       return !v
     })
   const zoomBy = (k: number) => {
@@ -766,7 +767,7 @@ export function Editor2D() {
                 value={lineWidth}
                 onChange={(e) => {
                   setLineWidth(+e.target.value)
-                  localStorage.setItem('hdbp:lineWidth', e.target.value)
+                  setSetting('hdbp:lineWidth', e.target.value)
                 }}
               />
             </label>
