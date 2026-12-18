@@ -29,4 +29,30 @@ describe('snapPlacement', () => {
     const r = snapPlacement({ size, rotation: 0.3 }, { x: 1500, y: 2000 }, [wall], [])
     expect(r).toMatchObject({ position: { x: 1500, y: 2000 }, rotation: 0.3, wall: null })
   })
+
+  const left = { id: 'l', a: { x: 0, y: 0 }, b: { x: 0, y: 3000 } }
+  it('keeps backing onto its wall in a corner instead of flipping', () => {
+    // Against the top wall, dragged into the corner: slightly nearer the side wall, but it stays put.
+    const r = snapPlacement({ size, rotation: 0 }, { x: 280, y: 340 }, [wall, left], [])
+    expect(r.wall?.id).toBe('w')
+    expect(r.position).toEqual({ x: 300, y: 300 })
+  })
+  it('does not turn a long unit towards a side wall it is nowhere near', () => {
+    const tv = { w: 1800, d: 400, h: 380 }
+    const r = snapPlacement({ size: tv, rotation: 0 }, { x: 1300, y: 250 }, [wall, left], [])
+    expect(r.wall?.id).toBe('w')
+    expect(r.position.x).toBeCloseTo(1300)
+  })
+  it('stops at a side wall instead of going through it', () => {
+    const r = snapPlacement({ size, rotation: 0 }, { x: 100, y: 300 }, [wall, left], [])
+    expect(r.position.x).toBeCloseTo(300)
+  })
+  it('slides out of a neighbour at the same height, but wall cabinets pass over base cabinets', () => {
+    const base = { position: { x: 1000, y: 300 }, rotation: 0, size, span: [80, 880] as [number, number] }
+    const r = snapPlacement({ size, rotation: 0, span: [80, 880] }, { x: 1150, y: 300 }, [wall], [base])
+    expect(r.position.x).toBeCloseTo(1600)
+    const wallCab = { w: 600, d: 370, h: 800 }
+    const w = snapPlacement({ size: wallCab, rotation: 0, span: [1450, 2250] }, { x: 1000, y: 200 }, [wall], [base])
+    expect(w.position.x).toBeCloseTo(1000)
+  })
 })
