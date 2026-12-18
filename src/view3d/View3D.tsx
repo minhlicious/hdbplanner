@@ -7,7 +7,7 @@ import { createCabinet, isCabinet, worktopRuns, type Cabinet, type CabinetCatego
 import { CabinetMesh, WorktopRuns } from './CabinetMesh'
 import { CabinetCatalog, CabinetInspector, PartsListDialog } from './CabinetPanels'
 import { snapPlacement, snapRotation, snapToWall, wallGaps } from '../model/placement'
-import { applyCarried, carriedBy, isWallMounted, overlapping, restHeight, stackedOn, surfaceUnder, topOf, type Carried } from '../model/stacking'
+import { applyCarried, carriedBy, isWallMounted, overlapping, restHeight, solidSpan, stackedOn, surfaceUnder, topOf, type Carried } from '../model/stacking'
 import { pointInPolygon } from '../model/geometry'
 import type { Line, PlacedItem, Project, Room, Vec2 } from '../model/types'
 import { newId } from '../model/types'
@@ -244,7 +244,7 @@ export default function View3D() {
   const walkInput = useRef(newWalkInput())
   const rects = useMemo(() => wallMass(project.lines, project.rooms, project.openings), [project.lines, project.rooms, project.openings])
   const fin = project.finishes
-  const drag = useRef<{ mode: 'move' | 'rotate'; id: string; offset: Vec2; startAngle: number; startRot: number; carried: Carried[] } | null>(null)
+  const drag = useRef<{ mode: 'move' | 'rotate'; id: string; offset: Vec2; height: number; startAngle: number; startRot: number; carried: Carried[] } | null>(null)
   const [dragMode, setDragMode] = useState<'move' | 'rotate' | null>(null)
   const dragging = dragMode !== null
 
@@ -275,10 +275,14 @@ export default function View3D() {
     const all = [...project.cabinets, ...project.items]
     const carried = carriedBy(c, stackedOn(c, all))
     // Offset between the grab point on the floor and the item centre; for turning, the starting pointer angle.
-    const p = planeHit(e, mode === 'rotate' ? c.elevation : 0) ?? c.position
+    // Track the pointer on a level plane at the height it grabbed, so a wall cabinet follows the cursor
+    // instead of drifting against the floor.
+    const height = mode === 'rotate' ? c.elevation : Math.max(0, e.point.y / MM)
+    const p = planeHit(e, height) ?? c.position
     drag.current = {
       mode,
       id: c.id,
+      height,
       offset: { x: c.position.x - p.x, y: c.position.y - p.y },
       startAngle: Math.atan2(p.y - c.position.y, p.x - c.position.x),
       startRot: c.rotation,
@@ -295,7 +299,8 @@ export default function View3D() {
     const dr = drag.current
     if (!dr) return
     const shift = e.nativeEvent.shiftKey
-    const target = { x: e.point.x / MM + dr.offset.x, y: e.point.z / MM + dr.offset.y }
+    const hit = planeHit(e, dr.height) ?? { x: e.point.x / MM, y: e.point.z / MM }
+    const target = { x: hit.x + dr.offset.x, y: hit.y + dr.offset.y }
     update(
       (p) => {
         const c = findItem(p, dr.id)
@@ -321,7 +326,7 @@ export default function View3D() {
           }
         } else {
           const inRoom = p.rooms.length ? (q: Vec2) => p.rooms.some((r) => pointInPolygon(q, r.polygon)) : undefined
-          const snapped = shift ? { position: target, rotation: c.rotation } : snapPlacement(c, target, p.lines, others, inRoom)
+          const snapped = shift ? { position: target, rotation: c.rotation } : snapPlacement({ ...c, span: solidSpan(c) }, target, p.lines, others.map((o) => ({ ...o, span: solidSpan(o) })), inRoom)
           c.position = snapped.position
           c.rotation = snapped.rotation
         }
