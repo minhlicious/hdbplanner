@@ -203,10 +203,22 @@ export function Editor2D() {
     if (!pts.length || !el) return
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y)
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-    const { width, height } = el.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    const { width } = box
+    // On phones the closed bottom sheets cover the bottom of the canvas: fit above them.
+    const sheet = el.closest('.editor2d')?.querySelector('.panel')?.getBoundingClientRect()
+    const height = sheet && sheet.top > box.top && sheet.top < box.bottom ? sheet.top - box.top : box.height
     const s = Math.min((width - 80) / (x1 - x0 || 1), (height - 80) / (y1 - y0 || 1))
     setView({ s, tx: (width - (x1 - x0) * s) / 2 - x0 * s, ty: (height - (y1 - y0) * s) / 2 - y0 * s })
   }, [project, bg, bgImg, pxPerMm])
+
+  // Fit the plan to the screen when the editor opens, so phones don't start zoomed in on one corner.
+  const fittedOnOpen = useRef(false)
+  useEffect(() => {
+    if (fittedOnOpen.current || bg) return
+    fittedOnOpen.current = true
+    fit()
+  }, [fit, bg])
 
   // Fit once when a background image first loads.
   const fittedFor = useRef<string | null>(null)
