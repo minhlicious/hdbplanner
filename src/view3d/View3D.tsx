@@ -33,7 +33,7 @@ import type { Finishes } from '../model/types'
 import type { Rect } from './wallMass'
 import { CrowdPanel, CrowdScene } from './Crowd'
 import { Ragdolls } from './Ragdolls'
-import { layoutCrowd, type CrowdCounts, type CrowdKind } from '../model/crowd'
+import { ICON, layoutCrowd, type CrowdCounts, type CrowdKind } from '../model/crowd'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -626,12 +626,18 @@ export default function View3D({ present = false }: { present?: boolean }) {
           {dragMode === 'move' && selectedItem && <WallGapLines i={selectedItem} lines={project.lines} />}
           {present && <CrowdScene layout={crowdLayout} />}
           {present && (dropKind || dropped > 0) && (
-            <Ragdolls key={dropsKey} rooms={project.rooms} dropKind={crowdOpen ? dropKind : null} rects={rects} wallHeight={walls === 'off' ? 0 : wallHeight} items={floorItems} layout={crowdLayout} onCount={setDropped} />
+            <Ragdolls key={dropsKey} rooms={project.rooms} dropKind={dropKind} rects={rects} wallHeight={walls === 'off' ? 0 : wallHeight} items={floorItems} layout={crowdLayout} onCount={setDropped} />
           )}
         </Canvas>
         {!walk && <LayersPanel view="3d" selected={selectedId} onSelect={(r) => setSelectedId(r?.id ?? null)} />}
         {present && !crowdOpen && (
-          <button className="crowd-btn" onClick={() => setCrowdOpen(true)} title="Add horses, people and cash">🐎</button>
+          <button
+            className={`crowd-btn${dropKind ? ' dropping' : ''}`}
+            onClick={() => setCrowdOpen(true)}
+            title={dropKind ? 'Dropping on tap. Open to change or stop.' : 'Add horses, people and cash'}
+          >
+            {ICON[dropKind ?? 'horse']}
+          </button>
         )}
         {present && crowdOpen && (
           <CrowdPanel counts={crowd} setCounts={setCrowd} room={crowdLayout.room} onShuffle={() => setCrowdSeed((s) => s + 1)} onClose={() => setCrowdOpen(false)}

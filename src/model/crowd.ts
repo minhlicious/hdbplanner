@@ -19,6 +19,7 @@ export const CROWD: CrowdDef[] = [
   { kind: 'cash', name: 'Cash', cell: { w: 170, d: 85 }, h: 12 },
 ]
 export const CASH_PER_BUNDLE = 5000
+export const ICON: Record<CrowdKind, string> = { horse: '🐎', human: '🧍', cash: '💵' }
 
 export type CrowdCounts = Record<CrowdKind, number>
 

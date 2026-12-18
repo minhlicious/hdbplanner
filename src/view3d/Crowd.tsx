@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { CASH_PER_BUNDLE, CROWD, type CrowdCounts, type CrowdKind, type CrowdLayout, type Spot } from '../model/crowd'
+import { CASH_PER_BUNDLE, CROWD, ICON, type CrowdCounts, type CrowdKind, type CrowdLayout, type Spot } from '../model/crowd'
 
 const MM = 1 / 1000
 /** Above this many of a kind, skip the idle sway to keep the frame rate up. */
@@ -119,7 +119,6 @@ export function CrowdScene({ layout }: { layout: CrowdLayout }) {
 
 const MAX = 50000
 const STEP: CrowdCounts = { horse: 1, human: 1, cash: 10 }
-const ICON: Record<CrowdKind, string> = { horse: '🐎', human: '🧍', cash: '💵' }
 
 /** Floating panel in Present mode to pick how many of each to pack in. */
 export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose, dropKind, setDropKind, dropped, onClearDrops }: {
@@ -138,7 +137,9 @@ export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose, dropKi
     <div className="crowd-panel" role="dialog" aria-label="Add horses, people and cash">
       <div className="crowd-head">
         <strong>How many fit?</strong>
-        <button className="icon" onClick={onClose} aria-label="Close">✕</button>
+        <button onClick={onShuffle}>Reshuffle</button>
+        <button onClick={() => { setCounts({ horse: 0, human: 0, cash: 0 }); onClearDrops() }}>Clear</button>
+        <button className="icon" onClick={onClose} aria-label="Close" title="Close. A picked item keeps dropping on tap.">✕</button>
       </div>
       {CROWD.map((d) => (
         <div key={d.kind} className="crowd-row">
@@ -148,30 +149,26 @@ export function CrowdPanel({ counts, setCounts, room, onShuffle, onClose, dropKi
             title="Pick, then tap the flat to drop one. Hold to rain them."
             aria-pressed={dropKind === d.kind}
           >
-            {ICON[d.kind]} {d.name}
+            {ICON[d.kind]} <span className="crowd-label">{d.name}</span>
           </button>
           <button onClick={() => set(d.kind, counts[d.kind] - STEP[d.kind])} aria-label={`Fewer ${d.name}`}>−</button>
           <input type="number" min={0} max={MAX} value={counts[d.kind]} onChange={(e) => set(d.kind, +e.target.value)} aria-label={d.name} />
           <button onClick={() => set(d.kind, counts[d.kind] + STEP[d.kind])} aria-label={`More ${d.name}`}>+</button>
           <button onClick={() => set(d.kind, counts[d.kind] + room[d.kind])} disabled={!room[d.kind]} title="Fill the free floor">Fill</button>
-          <button onClick={() => set(d.kind, Math.max(1, counts[d.kind] * 2))} title="Double it">×2</button>
+          <button className="crowd-x2" onClick={() => set(d.kind, Math.max(1, counts[d.kind] * 2))} title="Double it">×2</button>
           <span className="crowd-note muted small">
-            {room[d.kind] ? `${room[d.kind].toLocaleString()} more fit` : counts[d.kind] ? 'Floor full, extras pile on top' : 'No floor'}
+            {room[d.kind] ? `${room[d.kind].toLocaleString()} more fit` : counts[d.kind] ? 'Floor full, piling up' : 'No floor'}
             {d.kind === 'cash' && counts.cash > 0 && ` · S$${(counts.cash * CASH_PER_BUNDLE).toLocaleString()}`}
           </span>
         </div>
       ))}
       <p className="crowd-drop small">
         {dropKind
-          ? `Tap the flat to drop ${dropKind === 'cash' ? 'cash' : `a ${dropKind}`}. Hold to make it rain.`
-          : 'Pick Horses, People or Cash, then tap the flat to drop them in.'}
+          ? `Tap the flat to drop ${dropKind === 'cash' ? 'cash' : `a ${dropKind}`}, hold to rain. Stays on when closed.`
+          : 'Tap 🐎, 🧍 or 💵, then tap the flat to drop them in.'}
         {dropped > 0 && ` ${dropped.toLocaleString()} dropped.`}
       </p>
-      <div className="row">
-        <button onClick={onShuffle}>Reshuffle</button>
-        <button onClick={() => { setCounts({ horse: 0, human: 0, cash: 0 }); onClearDrops() }}>Clear</button>
-      </div>
-      <p className="muted small">Cash comes in bundles of 100 S$50 notes. Everything clears when you leave Present.</p>
+      <p className="crowd-foot muted small">Cash comes in bundles of 100 S$50 notes. Everything clears when you leave Present.</p>
     </div>
   )
 }
