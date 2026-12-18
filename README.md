@@ -15,7 +15,11 @@ Plan an HDB flat in the browser: trace a floor plan, mark rooms, design cabinets
 - **Present mode:** hides every control, and can pack the flat with horses, people and cash or drop them in as ragdolls.
 - **Projects:** saved in the browser, export and import as files, optional Google Drive sync.
 - **Phone, tablet and offline:** touch controls, installable to the home screen, works offline and updates itself.
-- **Help:** a built-in manual and keyboard shortcut badges on buttons.
+- **Help:** a built-in manual, keyboard shortcut badges on buttons, and a What's new list after each update.
+
+## What's new
+
+After an update the app shows a **What's new** list of changes since your last visit; click the version text in the top bar (in the ⋯ menu on phones) to see it again. Entries live in [`src/changelog.ts`](src/changelog.ts). Each pull request that changes the app adds one at the top, and a check on pull requests fails if it's missing (write `[skip changelog]` in the description for changes users won't see). Rules for writing entries are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Develop
 

@@ -5,6 +5,8 @@ import { ProjectsDialog } from './ui/ProjectsDialog'
 import { HelpDialog, HELP_SEEN_KEY } from './ui/HelpDialog'
 import { Kbd } from './ui/Kbd'
 import { useAutoUpdate } from './pwa'
+import { WhatsNewDialog } from './ui/WhatsNewDialog'
+import { CHANGELOG, CHANGELOG_SEEN_KEY, unseenEntries, type ChangelogEntry } from './changelog'
 import { AccountButton } from './ui/AccountButton'
 import { useUi } from './state/ui'
 
@@ -21,6 +23,19 @@ export default function App() {
   const updatePending = useAutoUpdate()
   // Open the manual once on the first visit.
   const [showHelp, setShowHelp] = useState(() => !localStorage.getItem(HELP_SEEN_KEY))
+  // After an update, show what changed since the last visit. First-time visitors get the manual instead.
+  const [whatsNew, setWhatsNew] = useState<ChangelogEntry[] | null>(() => {
+    if (!localStorage.getItem(HELP_SEEN_KEY)) return null
+    const unseen = unseenEntries(localStorage.getItem(CHANGELOG_SEEN_KEY))
+    return unseen.length ? unseen : null
+  })
+  useEffect(() => {
+    if (!localStorage.getItem(HELP_SEEN_KEY) && CHANGELOG[0]) localStorage.setItem(CHANGELOG_SEEN_KEY, CHANGELOG[0].id)
+  }, [])
+  const closeWhatsNew = () => {
+    if (CHANGELOG[0]) localStorage.setItem(CHANGELOG_SEEN_KEY, CHANGELOG[0].id)
+    setWhatsNew(null)
+  }
   const closeHelp = () => {
     localStorage.setItem(HELP_SEEN_KEY, '1')
     setShowHelp(false)
@@ -83,15 +98,13 @@ export default function App() {
             <button onClick={() => setShowProjects(true)} title="Projects (Ctrl+O)">Projects… <Kbd k="Ctrl+O" /></button>
             <button onClick={() => setShowHelp(true)} title="? or H">Help <Kbd k="?" /></button>
             <AccountButton />
-            <a
+            <button
               className="version"
-              href={`https://github.com/minhlicious/hdbplanner/commit/${__BUILD_COMMIT__}`}
-              target="_blank"
-              rel="noreferrer"
-              title={`Built ${__BUILD_TIME__}`}
+              onClick={() => setWhatsNew(CHANGELOG)}
+              title={`What's new · built ${__BUILD_TIME__}`}
             >
               Updated {new Date(__BUILD_TIME__).toLocaleString('en-SG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Singapore' })} · {__BUILD_COMMIT__}
-            </a>
+            </button>
           </div>
         </div>
         <button className="present-btn icon" onClick={() => setPresent(true)} title="Present: hide all controls (P)" aria-label="Present">
@@ -118,6 +131,7 @@ export default function App() {
       )}
       {showProjects && <ProjectsDialog onClose={() => setShowProjects(false)} />}
       {showHelp && <HelpDialog onClose={closeHelp} />}
+      {whatsNew && !showHelp && <WhatsNewDialog entries={whatsNew} onClose={closeWhatsNew} />}
       {updatePending && (
         <div className="update-banner" role="status">
           New version ready. Save to update.
