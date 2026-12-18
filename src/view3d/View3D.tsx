@@ -28,6 +28,8 @@ import { WalkControls, WalkOverlay } from './WalkMode'
 import { newWalkInput } from './walk'
 import type { Finishes } from '../model/types'
 import type { Rect } from './wallMass'
+import { CrowdPanel, CrowdScene } from './Crowd'
+import { layoutCrowd, type CrowdCounts } from '../model/crowd'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -232,7 +234,7 @@ const findItem = (p: Project, id: string | null) =>
 
 /* ---------------- main view ---------------- */
 
-export default function View3D() {
+export default function View3D({ present = false }: { present?: boolean }) {
   const { project, update, checkpoint, undo, redo } = useStore()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [walls, setWalls] = useState<WallMode>('low')
@@ -254,6 +256,22 @@ export default function View3D() {
   const attachInput = useRef<HTMLInputElement>(null)
   const cabinets = project.cabinets.filter(isCabinet)
   const furniture = project.items.filter(isFurniture)
+  // Present-mode fun: horses, people and cash packed into the flat. Cleared on leaving Present.
+  const [crowdOpen, setCrowdOpen] = useState(false)
+  const [crowd, setCrowd] = useState<CrowdCounts>({ horse: 0, human: 0, cash: 0 })
+  const [crowdSeed, setCrowdSeed] = useState(1)
+  const [wasPresent, setWasPresent] = useState(present)
+  if (wasPresent !== present) {
+    setWasPresent(present)
+    if (!present) {
+      setCrowdOpen(false)
+      setCrowd({ horse: 0, human: 0, cash: 0 })
+    }
+  }
+  const crowdLayout = useMemo(
+    () => layoutCrowd(project.rooms, [...project.cabinets, ...project.items], crowd, crowdSeed),
+    [project.rooms, project.cabinets, project.items, crowd, crowdSeed],
+  )
   const selectedItem = findItem(project, selectedId)
   const selected = selectedItem && isCabinet(selectedItem) ? selectedItem : undefined
   const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
@@ -585,7 +603,14 @@ export default function View3D() {
             <RotateRing i={selectedF} active={dragMode === 'rotate'} onGrab={(e) => startDrag(e, selectedF, 'rotate')} />
           )}
           {dragMode === 'move' && selectedItem && <WallGapLines i={selectedItem} lines={project.lines} />}
+          {present && <CrowdScene layout={crowdLayout} />}
         </Canvas>
+        {present && !crowdOpen && (
+          <button className="crowd-btn" onClick={() => setCrowdOpen(true)} title="Add horses, people and cash">🐎</button>
+        )}
+        {present && crowdOpen && (
+          <CrowdPanel counts={crowd} setCounts={setCrowd} room={crowdLayout.room} onShuffle={() => setCrowdSeed((s) => s + 1)} onClose={() => setCrowdOpen(false)} />
+        )}
         {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} />}
         {project.lines.length === 0 && (
           <p className="stage-hint muted">Trace walls in the 2D plan first; cabinets snap to them here.</p>
