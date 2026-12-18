@@ -4,6 +4,7 @@ import { Editor2D } from './editor/Editor2D'
 import { ProjectsDialog } from './ui/ProjectsDialog'
 import { HelpDialog, HELP_SEEN_KEY } from './ui/HelpDialog'
 import { Kbd } from './ui/Kbd'
+import { AccountButton } from './ui/AccountButton'
 
 const View3D = lazy(() => import('./view3d/View3D'))
 
@@ -63,6 +64,7 @@ export default function App() {
         </button>
         <button onClick={() => setShowProjects(true)} title="Projects (Ctrl+O)">Projects… <Kbd k="Ctrl+O" /></button>
         <button onClick={() => setShowHelp(true)} title="? or H">Help <Kbd k="?" /></button>
+        <AccountButton />
         <a
           className="version"
           href={`https://github.com/minhlicious/hdbplanner/commit/${__BUILD_COMMIT__}`}

@@ -14,6 +14,26 @@ const normalizeProject = (p: Project): Project => {
 const INDEX_KEY = 'hdbp:index'
 const projectKey = (id: string) => `hdbp:project:${id}`
 const imageKey = (id: string) => `hdbp:image:${id}`
+const DELETED_KEY = 'hdbp:deleted'
+
+/* ---------- change notifications (used by cloud sync) ---------- */
+
+const listeners = new Set<() => void>()
+/** Subscribe to user-made changes to stored projects or synced settings. */
+export function onLocalChange(fn: () => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+export const notifyLocalChange = () => listeners.forEach((fn) => fn())
+
+/** Deleted project ids → time of deletion, so deletions sync to other devices. */
+export function getTombstones(): Record<string, number> {
+  const raw = localStorage.getItem(DELETED_KEY)
+  return raw ? JSON.parse(raw) : {}
+}
+export function setTombstones(t: Record<string, number>) {
+  localStorage.setItem(DELETED_KEY, JSON.stringify(t))
+}
 
 export function listProjects(): ProjectMeta[] {
   const raw = localStorage.getItem(INDEX_KEY)
@@ -26,12 +46,18 @@ function writeIndex(list: ProjectMeta[]) {
 }
 
 export function saveProject(p: Project): Project {
-  const saved = { ...p, updatedAt: Date.now() }
-  localStorage.setItem(projectKey(p.id), JSON.stringify(saved))
-  const list = listProjects().filter((m) => m.id !== p.id)
-  list.push({ id: saved.id, name: saved.name, updatedAt: saved.updatedAt })
-  writeIndex(list)
+  const saved = writeProjectRaw({ ...p, updatedAt: Date.now() })
+  notifyLocalChange()
   return saved
+}
+
+/** Store a project exactly as given (keeps its updatedAt; no change notification). */
+export function writeProjectRaw(p: Project): Project {
+  localStorage.setItem(projectKey(p.id), JSON.stringify(p))
+  const list = listProjects().filter((m) => m.id !== p.id)
+  list.push({ id: p.id, name: p.name, updatedAt: p.updatedAt })
+  writeIndex(list)
+  return p
 }
 
 export function loadProject(id: string): Project | null {
@@ -40,9 +66,15 @@ export function loadProject(id: string): Project | null {
 }
 
 export async function deleteProject(id: string) {
+  await removeProjectRaw(id)
+  setTombstones({ ...getTombstones(), [id]: Date.now() })
+  notifyLocalChange()
+}
+
+/** Remove a project and its blobs (no tombstone, no change notification). */
+export async function removeProjectRaw(id: string) {
   const p = loadProject(id)
-  if (p?.background) await deleteImage(p.background.imageId)
-  for (const id of p ? modelIds(p) : []) await deleteImage(id)
+  for (const b of p ? blobIds(p) : []) await deleteImage(b)
   localStorage.removeItem(projectKey(id))
   writeIndex(listProjects().filter((m) => m.id !== id))
 }
@@ -73,6 +105,12 @@ export async function putImage(blob: Blob): Promise<string> {
 }
 
 export const getImage = (id: string) => get<Blob>(imageKey(id))
+export const putImageWithId = (id: string, blob: Blob) => set(imageKey(id), blob)
+
+/** Every blob (floor plan image, GLB models) a project refers to. */
+export function blobIds(p: Project): string[] {
+  return [...(p.background?.imageId ? [p.background.imageId] : []), ...modelIds(p)]
+}
 
 /** GLB models attached to furniture are stored as blobs alongside images. */
 export function modelIds(p: Project): string[] {
