@@ -19,6 +19,7 @@ import type { Opening } from '../model/openings'
 import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furniture } from '../model/furniture'
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
+import { Panel } from '../ui/Panel'
 import { Kbd } from '../ui/Kbd'
 import { Backdrop } from './Backdrop'
 import { floorTexture, SUN, paintedWallGeometry, roomFloor } from './finishes'
@@ -284,6 +285,8 @@ export default function View3D() {
       carried,
     }
     checkpoint()
+    // Stop the camera at once, before OrbitControls sees this press (matters for touch).
+    if (controls.current) controls.current.enabled = false
     setDragMode(mode)
   }
   const onGrab = (e: ThreeEvent<PointerEvent>, c: PlacedItem) => startDrag(e, c, 'move')
@@ -467,7 +470,7 @@ export default function View3D() {
 
   return (
     <div className="view3d">
-      <aside className="catalog">
+      <Panel className="catalog" title="Add items">
         <div className="seg">
           <button className={tab === 'cabinets' ? 'active' : ''} onClick={() => setTab('cabinets')}>Cabinets</button>
           <button className={tab === 'furniture' ? 'active' : ''} onClick={() => setTab('furniture')}>Furniture</button>
@@ -510,7 +513,7 @@ export default function View3D() {
             {notice && <p className="muted small">{notice}</p>}
           </>
         )}
-      </aside>
+      </Panel>
 
       <div className="stage">
         <div className="stage-tools" hidden={walk}>
@@ -589,7 +592,7 @@ export default function View3D() {
         )}
       </div>
 
-      <aside className="sidebar">
+      <Panel className="sidebar" title="Properties" openOn={selectedId}>
         {selected ? (
           <CabinetInspector
             c={selected}
@@ -680,7 +683,7 @@ export default function View3D() {
           </section>
         )}
         {!selectedItem && <FinishesPanel />}
-      </aside>
+      </Panel>
       {showParts && <PartsListDialog items={project.cabinets} onClose={() => setShowParts(false)} />}
     </div>
   )
