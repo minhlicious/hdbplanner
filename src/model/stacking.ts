@@ -89,7 +89,7 @@ export function applyCarried(base: PlacedItem, carried: Carried[], find: (id: st
 const SLACK = 5
 
 /** Heights an item fills. An appliance space only fills its worktop; the space under it is meant to be filled. */
-function solidSpan(i: PlacedItem): [number, number] {
+export function solidSpan(i: PlacedItem): [number, number] {
   if (isCabinet(i) && i.props.category === 'gap') {
     const top = i.elevation + i.size.h
     return i.props.worktop ? [top, top + WORKTOP_THICKNESS] : [top, top]

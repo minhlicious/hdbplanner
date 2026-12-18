@@ -6,15 +6,14 @@ import { HelpDialog, HELP_SEEN_KEY } from './ui/HelpDialog'
 import { Kbd } from './ui/Kbd'
 import { useAutoUpdate } from './pwa'
 import { AccountButton } from './ui/AccountButton'
+import { useUi } from './state/ui'
 
 const View3D = lazy(() => import('./view3d/View3D'))
-
-type View = '2d' | '3d'
 
 export default function App() {
   const { project, dirty, save, update } = useStore()
   const [showProjects, setShowProjects] = useState(false)
-  const [view, setView] = useState<View>('2d')
+  const { view, setView } = useUi()
   // Present hides every control so the plan or model fills the screen.
   const [present, setPresent] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -40,7 +39,7 @@ export default function App() {
       } else if (!mod) {
         const el = e.target as HTMLElement
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return
-        if (k === '1' || k === '2') setView(k === '1' ? '2d' : '3d')
+        if (k === '1' || k === '2') useUi.getState().setView(k === '1' ? '2d' : '3d')
         else if (k === '?' || k === 'h') setShowHelp(true)
         else if (k === 'p') setPresent((v) => !v)
         else if (k === 'escape') setPresent(false)
