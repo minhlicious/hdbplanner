@@ -2,7 +2,6 @@ import { Edges, Html, Line as DreiLine, OrbitControls } from '@react-three/drei'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { OrbitControls as OrbitImpl } from 'three-stdlib'
 import {
   CATEGORIES,
@@ -24,7 +23,6 @@ import { pointInPolygon } from '../model/geometry'
 import type { Line, PlacedItem, Project, Room, Vec2 } from '../model/types'
 import { newId } from '../model/types'
 import { useStore } from '../state/store'
-import { ROOM_COLORS } from '../editor/roomColors'
 import { useBackground } from '../editor/useBackground'
 import { wallMass } from './wallMass'
 import { OpeningMesh } from './OpeningMesh'
@@ -33,6 +31,13 @@ import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furnitur
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
 import { Kbd } from '../ui/Kbd'
+import { Backdrop } from './Backdrop'
+import { floorTexture, SUN, paintedWallGeometry, roomFloor } from './finishes'
+import { FinishesPanel } from './FinishesPanel'
+import { WalkControls, WalkOverlay } from './WalkMode'
+import { newWalkInput } from './walk'
+import type { Finishes } from '../model/types'
+import type { Rect } from './wallMass'
 
 const MM = 1 / 1000 // three.js units are metres
 type WallMode = 'full' | 'low' | 'off'
@@ -48,19 +53,28 @@ function planBounds(p: Project) {
 
 /* ---------------- scene parts ---------------- */
 
-function RoomFloor({ room }: { room: Room }) {
+function RoomFloor({ room, finishes, ceiling }: { room: Room; finishes: Finishes; ceiling?: number }) {
   const geom = useMemo(() => {
     const shape = new THREE.Shape(room.polygon.map((p) => new THREE.Vector2(p.x * MM, -p.y * MM)))
     return new THREE.ShapeGeometry(shape)
   }, [room.polygon])
+  const floor = roomFloor(room, finishes)
+  const map = useMemo(() => floorTexture(floor), [floor.pattern, floor.color]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <mesh geometry={geom} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow>
-      <meshStandardMaterial color={new THREE.Color(ROOM_COLORS[room.type]).lerp(new THREE.Color('#ffffff'), 0.55)} roughness={0.9} />
-    </mesh>
+    <>
+      <mesh geometry={geom} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow>
+        <meshStandardMaterial key={map ? map.uuid : 'plain'} color={map ? '#ffffff' : floor.color} map={map} roughness={floor.pattern === 'marble' ? 0.35 : 0.8} />
+      </mesh>
+      {ceiling !== undefined && (
+        <mesh geometry={geom} rotation={[Math.PI / 2, 0, 0]} scale={[1, -1, 1]} position={[0, ceiling * MM, 0]} castShadow>
+          <meshStandardMaterial color="#f7f6f3" roughness={1} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+    </>
   )
 }
 
-function Wall({ line, height }: { line: Line; height: number }) {
+function Wall({ line, height, color }: { line: Line; height: number; color: string }) {
   const dx = line.b.x - line.a.x, dy = line.b.y - line.a.y
   const len = Math.hypot(dx, dy)
   return (
@@ -71,14 +85,13 @@ function Wall({ line, height }: { line: Line; height: number }) {
       receiveShadow
     >
       <boxGeometry args={[len * MM, height * MM, 10 * MM]} />
-      <meshStandardMaterial color="#d8d3cb" roughness={0.95} />
+      <meshStandardMaterial color={color} roughness={0.95} />
     </mesh>
   )
 }
 
 /** Walls: solid mass between traced faces, plus thin panels for lone lines not backed by mass. */
-function Walls({ lines, rooms, openings, height }: { lines: Line[]; rooms: Room[]; openings: Opening[]; height: number }) {
-  const rects = useMemo(() => wallMass(lines, rooms, openings), [lines, rooms, openings])
+function Walls({ lines, rooms, openings, height, rects, finishes }: { lines: Line[]; rooms: Room[]; openings: Opening[]; height: number; rects: Rect[]; finishes: Finishes }) {
   const lone = useMemo(() => {
     const inMass = (p: Vec2) => rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)
     return lines.filter((l) => {
@@ -93,27 +106,19 @@ function Walls({ lines, rooms, openings, height }: { lines: Line[]; rooms: Room[
   }, [lines, rects])
   return (
     <>
-      <WallMass rects={rects} height={height} />
-      {openings.map((o) => <OpeningMesh key={o.id} o={o} wallHeight={height} />)}
-      {lone.map((l) => <Wall key={l.id} line={l} height={height} />)}
+      <WallMass rects={rects} rooms={rooms} finishes={finishes} height={height} />
+      {openings.map((o) => <OpeningMesh key={o.id} o={o} wallHeight={height} wallColor={finishes.wallColor} />)}
+      {lone.map((l) => <Wall key={l.id} line={l} height={height} color={finishes.wallColor} />)}
     </>
   )
 }
 
-function WallMass({ rects, height }: { rects: ReturnType<typeof wallMass>; height: number }) {
-  const geom = useMemo(() => {
-    if (!rects.length) return null
-    const parts = rects.map((r) => {
-      const g = new THREE.BoxGeometry((r.x1 - r.x0) * MM, 1, (r.y1 - r.y0) * MM)
-      g.translate(((r.x0 + r.x1) / 2) * MM, 0.5, ((r.y0 + r.y1) / 2) * MM)
-      return g
-    })
-    return mergeGeometries(parts)
-  }, [rects])
+function WallMass({ rects, rooms, finishes, height }: { rects: Rect[]; rooms: Room[]; finishes: Finishes; height: number }) {
+  const geom = useMemo(() => paintedWallGeometry(rects, rooms, finishes), [rects, rooms, finishes])
   if (!geom) return null
   return (
     <mesh geometry={geom} scale={[1, height * MM, 1]} castShadow receiveShadow>
-      <meshStandardMaterial color="#d8d3cb" roughness={0.95} />
+      <meshStandardMaterial vertexColors roughness={0.95} />
     </mesh>
   )
 }
@@ -347,6 +352,10 @@ export default function View3D() {
     base: 600, wall: 600, high: 600, wardrobe: 1000,
   })
   const controls = useRef<OrbitImpl>(null)
+  const [walk, setWalk] = useState(false)
+  const walkInput = useRef(newWalkInput())
+  const rects = useMemo(() => wallMass(project.lines, project.rooms, project.openings), [project.lines, project.rooms, project.openings])
+  const fin = project.finishes
   const drag = useRef<{ mode: 'move' | 'rotate'; id: string; offset: Vec2; startAngle: number; startRot: number; carried: Carried[] } | null>(null)
   const [dragMode, setDragMode] = useState<'move' | 'rotate' | null>(null)
   const dragging = dragMode !== null
@@ -362,7 +371,7 @@ export default function View3D() {
   const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
   const bounds = useMemo(() => planBounds(project), [project])
   const clashes = useMemo(() => overlapping([...project.cabinets, ...project.items]), [project.cabinets, project.items])
-  const wallHeight = walls === 'full' ? project.ceilingHeight : LOW_WALL
+  const wallHeight = walls === 'full' || walk ? project.ceilingHeight : LOW_WALL
 
   /** Where the pointer ray meets the horizontal plane at `height` mm, in plan coordinates. */
   const planeHit = (e: ThreeEvent<PointerEvent>, height: number): Vec2 | null => {
@@ -539,7 +548,7 @@ export default function View3D() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return
+      if (walk || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
       if (mod && k === 'z') return e.preventDefault(), e.shiftKey ? redo() : undo()
@@ -637,7 +646,7 @@ export default function View3D() {
       </aside>
 
       <div className="stage">
-        <div className="stage-tools">
+        <div className="stage-tools" hidden={walk}>
           <span title="W cycles full, low and off">Walls <Kbd k="W" />:</span>
           {(['full', 'low', 'off'] as WallMode[]).map((m) => (
             <button key={m} className={walls === m ? 'active' : ''} onClick={() => setWalls(m)} title="Cycle with W">
@@ -651,16 +660,19 @@ export default function View3D() {
           <span className="sep" />
           <button onClick={() => resetCamera(false)}>3D</button>
           <button onClick={() => resetCamera(true)}>Top</button>
+          <span className="sep" />
+          <button className="primary" onClick={() => { setSelectedId(null); setWalk(true) }} title="Walk around at eye height">Walk</button>
         </div>
         <Canvas
           shadows
-          camera={{ position: [cx + camDist * 0.6, camDist * 0.9, cz + camDist * 0.9], fov: 45, near: 0.05, far: 200 }}
+          camera={{ position: [cx + camDist * 0.6, camDist * 0.9, cz + camDist * 0.9], fov: 45, near: 0.05, far: 3000 }}
           onPointerMissed={() => !dragging && setSelectedId(null)}
         >
-          <color attach="background" args={['#f3f4f6']} />
+          {fin.backdrop ? <Backdrop project={project} rects={rects} /> : <color attach="background" args={['#f3f4f6']} />}
           <hemisphereLight args={['#ffffff', '#8d877c', 0.9]} />
+          {walk && <ambientLight intensity={0.6} />}
           <directionalLight
-            position={[cx + 3, 10, cz + 5]}
+            position={[cx + SUN[0], SUN[1], cz + SUN[2]]}
             intensity={1.3}
             castShadow
             shadow-mapSize={[2048, 2048]}
@@ -671,17 +683,21 @@ export default function View3D() {
             shadow-camera-top={12}
             shadow-camera-bottom={-12}
           />
-          <OrbitControls ref={controls} makeDefault enabled={!dragging} target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2 - 0.02} />
+          {walk ? (
+            <WalkControls input={walkInput} lines={project.lines} rooms={project.rooms} fallback={bounds.center} />
+          ) : (
+            <OrbitControls ref={controls} makeDefault enabled={!dragging} target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2 - 0.02} />
+          )}
 
           {/* Floor + drag surface */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0, cz]} receiveShadow onPointerMove={onDragMove}>
             <planeGeometry args={[60, 60]} />
-            <meshStandardMaterial color="#c9ccd1" roughness={1} />
+            <meshStandardMaterial color="#c9ccd1" roughness={1} transparent={fin.backdrop} opacity={fin.backdrop ? 0 : 1} depthWrite={!fin.backdrop} />
           </mesh>
           {showPlan && <PlanImage project={project} />}
-          {project.rooms.map((r) => <RoomFloor key={r.id} room={r} />)}
-          {walls !== 'off' && (
-            <Walls lines={project.lines} rooms={project.rooms} openings={project.openings} height={wallHeight} />
+          {project.rooms.map((r) => <RoomFloor key={r.id} room={r} finishes={fin} ceiling={walk ? project.ceilingHeight : undefined} />)}
+          {(walls !== 'off' || walk) && (
+            <Walls lines={project.lines} rooms={project.rooms} openings={project.openings} height={wallHeight} rects={rects} finishes={fin} />
           )}
           {cabinets.map((c) => (
             <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} onGrab={onGrab} />
@@ -695,6 +711,7 @@ export default function View3D() {
           )}
           {dragMode === 'move' && selectedItem && <WallGapLines i={selectedItem} lines={project.lines} />}
         </Canvas>
+        {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} />}
         {project.lines.length === 0 && (
           <p className="stage-hint muted">Trace walls in the 2D plan first; cabinets snap to them here.</p>
         )}
@@ -852,6 +869,7 @@ export default function View3D() {
             <p className="muted">{cabinets.length} cabinets · {furniture.length} furniture items.</p>
           </section>
         )}
+        {!selectedItem && <FinishesPanel />}
       </aside>
     </div>
   )

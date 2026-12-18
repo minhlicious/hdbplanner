@@ -6,7 +6,7 @@ const MM = 1 / 1000
  * Lintel above, sill below (windows), and the door leaf or window frame + glass, in the
  * opening's local space: x along the span, z into the wall body, y up.
  */
-export function OpeningMesh({ o, wallHeight }: { o: Opening; wallHeight: number }) {
+export function OpeningMesh({ o, wallHeight, wallColor = '#d8d3cb' }: { o: Opening; wallHeight: number; wallColor?: string }) {
   const { u, width } = frame(o)
   const { n } = frame(o)
   const cx = (o.a.x + o.b.x) / 2 + (n.x * o.depth) / 2
@@ -15,7 +15,7 @@ export function OpeningMesh({ o, wallHeight }: { o: Opening; wallHeight: number 
   const rotY = -Math.atan2(u.y, u.x)
   const zSign = n.x * -u.y + n.y * u.x > 0 ? 1 : -1
   const top = Math.min(o.head, wallHeight)
-  const wall = '#d8d3cb'
+  const wall = wallColor
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, extra: object = {}, key?: string) => (
     <mesh key={key} position={[x * MM, y * MM, z * zSign * MM]} castShadow receiveShadow>
       <boxGeometry args={[w * MM, h * MM, d * MM]} />
