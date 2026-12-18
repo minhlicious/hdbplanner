@@ -4,6 +4,23 @@
 
 Plan an HDB flat in the browser: trace a floor plan, mark rooms, design cabinets in 3D and place furniture. Everything is stored locally in your browser (projects in localStorage, floor plan images in IndexedDB), with JSON export/import for backups, and optional sync across devices through Google sign-in.
 
+## Features
+
+- **2D plan:** import a floor plan image, calibrate by a known length or the flat's floor area, trace walls as lines (45° and point snapping), auto-detect walls from the image.
+- **Rooms, doors and windows:** click inside a room to outline it from your lines or the image, or draw it by hand; single, double, sliding and shelter doors; casement, sliding and bay windows.
+- **3D view:** orbit, pan and zoom; walls full, low or off; wall colours and floor finishes per room; sky and neighbouring blocks set to your storey; first-person **Walk** mode.
+- **Cabinets:** IKEA SG METOD, BESTÅ and PAX sized frames with fronts, interiors, corners, appliance spaces and joined worktops; they snap to walls and neighbours, and a parts list groups what to buy.
+- **Furniture:** appliances and furniture as boxes or your own .glb models; rotation ring, wall snapping, stacking, overlap and wall-gap guides.
+- **Layers:** hide, lock, rename and delete anything placed.
+- **Present mode:** hides every control, and can pack the flat with horses, people and cash or drop them in as ragdolls.
+- **Projects:** saved in the browser, export and import as files, optional Google Drive sync.
+- **Phone, tablet and offline:** touch controls, installable to the home screen, works offline and updates itself.
+- **Help:** a built-in manual, keyboard shortcut badges on buttons, and a What's new list after each update.
+
+## What's new
+
+After an update the app shows a **What's new** list of changes since your last visit; click the version text in the top bar (in the ⋯ menu on phones) to see it again. Entries live in [`src/changelog.ts`](src/changelog.ts). Each pull request that changes the app adds one at the top, and a check on pull requests fails if it's missing (write `[skip changelog]` in the description for changes users won't see). Rules for writing entries are in [`CLAUDE.md`](CLAUDE.md).
+
 ## Develop
 
 ```sh

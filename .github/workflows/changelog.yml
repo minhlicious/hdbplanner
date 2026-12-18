@@ -1,0 +1,34 @@
+name: Changelog
+
+# Fails a pull request that changes the app without a new What's new entry.
+# Write [skip changelog] in the PR description when users see no change.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Needs a changelog entry
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s\n%s' "$TITLE" "$BODY" | grep -qiF '[skip changelog]'; then
+            echo "Skipped by [skip changelog]."; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          app=$(echo "$changed" | grep -E '^(src/|index\.html|public/)' | grep -vE '\.test\.tsx?$' || true)
+          if [ -z "$app" ]; then echo "No app files changed."; exit 0; fi
+          if echo "$changed" | grep -qx 'src/changelog.ts'; then echo "Changelog updated."; exit 0; fi
+          echo "::error file=src/changelog.ts::App files changed but src/changelog.ts did not. Add an entry at the top, or write [skip changelog] in the PR description."
+          exit 1

@@ -141,7 +141,7 @@ const SECTIONS: Section[] = [
       <>
         <h4>Install as an app</h4>
         <p>On iPhone or iPad, open the site in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. On Android Chrome, tap the menu, then <b>Install app</b>. It opens full screen and works offline.</p>
-        <p>The app updates itself: it checks for a new version when you open it, when you switch back to it and every 30 minutes. With no unsaved changes it reloads at once; otherwise a bar asks you to save first. The version (date and commit) is shown under the top bar.</p>
+        <p>The app updates itself: it checks for a new version when you open it, when you switch back to it and every 30 minutes. With no unsaved changes it reloads at once; otherwise a bar asks you to save first. The version (date and commit) is shown under the top bar. After an update, a <b>What's new</b> list shows what changed; click the version text (in the ⋯ menu on phones) to see it again.</p>
         <h4>2D plan</h4>
         <ul>
           <li><b>Tap</b> to place a point or select. <b>Drag one finger</b> on empty space to pan, or drag a handle to move it.</li>
