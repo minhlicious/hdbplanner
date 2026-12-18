@@ -77,7 +77,9 @@ const SECTIONS: Section[] = [
         <p>Switch with <K>1</K> (2D plan) and <K>2</K> (3D view). Drag to orbit, right-drag to pan, scroll to zoom. <b>3D</b> and <b>Top</b> reset the camera.</p>
         <p><b>Cabinets</b> are sized to IKEA SG METOD and PAX frames, so their organisers fit. Pick a width and click Add.</p>
         <p><b>Furniture</b> adds appliances and furniture as boxes. You can swap any box for a free .glb model.</p>
-        <p>Drag an item to move it; it snaps to walls and neighbours (hold <K>Shift</K> to place freely). <K>R</K> rotates, <K>D</K> duplicates, <K>Del</K> deletes. <K>W</K> cycles walls between full, low and off.</p>
+        <p>Drag an item to move it; it snaps to walls and neighbours (hold <K>Shift</K> to place freely). <K>R</K> rotates 90°, arrow keys nudge 10 mm (<K>Shift</K> for 100 mm), <K>D</K> duplicates, <K>Del</K> deletes. <K>W</K> cycles walls between full, low and off.</p>
+        <p><b>Turning furniture:</b> drag the blue ring around the selected item. It steps in 15° and squares up to a nearby wall when you get close (<K>Shift</K> turns freely). Dragging near a wall pulls the item flush without turning it, as long as it is already square to that wall. Orange lines show the gap to each wall while you drag.</p>
+        <p><b>Stacking:</b> drop furniture over another item to set it on top (monitor on a desk, TV on a console, things on a worktop). Moving the bottom item carries what sits on it, except a rug. A red outline means two items overlap.</p>
       </>
     ),
   },
