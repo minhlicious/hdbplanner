@@ -30,7 +30,33 @@ export interface Room {
   type: RoomType
   name: string
   polygon: Vec2[]
+  /** Overrides the flat's wall colour for this room's walls. */
+  wallColor?: string
+  /** Overrides the flat's floor finish for this room. */
+  floor?: FloorFinish
 }
+
+export type FloorPattern = 'plain' | 'planks' | 'tiles' | 'marble'
+export interface FloorFinish {
+  pattern: FloorPattern
+  color: string
+}
+
+/** Flat-wide look: default colours and the outdoor scene. */
+export interface Finishes {
+  wallColor: string
+  floor: FloorFinish
+  backdrop: boolean
+  /** Storey the flat is on; sets how far below the ground is. */
+  storey: number
+}
+
+export const defaultFinishes = (): Finishes => ({
+  wallColor: '#ece8e1',
+  floor: { pattern: 'planks', color: '#c8a27a' },
+  backdrop: true,
+  storey: 10,
+})
 
 /** Placed objects (cabinets, furniture) — filled in by later steps. */
 export interface PlacedItem {
@@ -65,6 +91,7 @@ export interface Project {
   cabinets: PlacedItem[]
   items: PlacedItem[]
   openings: Opening[]
+  finishes: Finishes
 }
 
 export interface ProjectMeta {
@@ -90,10 +117,11 @@ export function createProject(name: string): Project {
     cabinets: [],
     items: [],
     openings: [],
+    finishes: defaultFinishes(),
   }
 }
 
 /** Fills in fields added after a project was saved. */
 export function normalizeProject(p: Project): Project {
-  return { ...p, openings: p.openings ?? [], items: p.items ?? [], cabinets: p.cabinets ?? [], lines: p.lines ?? [], rooms: p.rooms ?? [] }
+  return { ...p, openings: p.openings ?? [], items: p.items ?? [], cabinets: p.cabinets ?? [], lines: p.lines ?? [], rooms: p.rooms ?? [], finishes: { ...defaultFinishes(), ...p.finishes } }
 }
