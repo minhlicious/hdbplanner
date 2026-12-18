@@ -1,5 +1,11 @@
 import { del, get, set } from 'idb-keyval'
-import { newId, normalizeProject, type Project, type ProjectMeta } from '../model/types'
+import { newId, normalizeProject as normalizeBase, type Project, type ProjectMeta } from '../model/types'
+import { normalizeCabinet } from '../model/catalog'
+
+const normalizeProject = (p: Project): Project => {
+  const n = normalizeBase(p)
+  return { ...n, cabinets: n.cabinets.map(normalizeCabinet) }
+}
 
 /**
  * Project data lives in localStorage (small JSON).

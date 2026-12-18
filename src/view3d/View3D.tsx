@@ -1,22 +1,11 @@
-import { Edges, Html, Line as DreiLine, OrbitControls } from '@react-three/drei'
+import { Html, Line as DreiLine, OrbitControls } from '@react-three/drei'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitImpl } from 'three-stdlib'
-import {
-  CATEGORIES,
-  createCabinet,
-  doorCount,
-  interiorOf,
-  isCabinet,
-  LEG_HEIGHT,
-  PANEL,
-  WORKTOP_DEPTH,
-  WORKTOP_THICKNESS,
-  type Cabinet,
-  type CabinetCategory,
-  type FrontStyle,
-} from '../model/catalog'
+import { createCabinet, isCabinet, worktopRuns, type Cabinet, type CabinetCategory, type Preset } from '../model/catalog'
+import { CabinetMesh, WorktopRuns } from './CabinetMesh'
+import { CabinetCatalog, CabinetInspector, PartsListDialog } from './CabinetPanels'
 import { snapPlacement, snapRotation, snapToWall, wallGaps } from '../model/placement'
 import { applyCarried, carriedBy, isWallMounted, overlapping, restHeight, stackedOn, surfaceUnder, topOf, type Carried } from '../model/stacking'
 import { pointInPolygon } from '../model/geometry'
@@ -143,107 +132,6 @@ function PlanImage({ project }: { project: Project }) {
   )
 }
 
-/** Front panels (doors / drawers) for a cabinet, in its local space (front faces +z). */
-function Fronts({ c }: { c: Cabinet }) {
-  const { w, h, d } = c.size
-  const gap = 3
-  const z = (d / 2 + PANEL / 2) * MM
-  const mat = <meshStandardMaterial color={c.props.frontColor} roughness={0.5} />
-  const handle = <meshStandardMaterial color="#8a8d91" metalness={0.6} roughness={0.3} />
-  if (c.props.front === 'open') return null
-  if (c.props.front === 'drawers') {
-    const n = h >= 700 ? 3 : 2
-    const dh = (h - gap * (n + 1)) / n
-    return (
-      <>
-        {Array.from({ length: n }, (_, i) => {
-          const y = gap + dh / 2 + i * (dh + gap)
-          return (
-            <group key={i} position={[0, y * MM, z]}>
-              <mesh castShadow>
-                <boxGeometry args={[(w - 2 * gap) * MM, dh * MM, PANEL * MM]} />
-                {mat}
-              </mesh>
-              <mesh position={[0, (dh / 2 - 40) * MM, (PANEL / 2 + 10) * MM]}>
-                <boxGeometry args={[Math.min(w * 0.5, 300) * MM, 12 * MM, 20 * MM]} />
-                {handle}
-              </mesh>
-            </group>
-          )
-        })}
-      </>
-    )
-  }
-  const n = doorCount(w, c.props.category)
-  const dw = (w - gap * (n + 1)) / n
-  const handleY = c.props.category === 'wall' ? 60 : h - 120
-  return (
-    <>
-      {Array.from({ length: n }, (_, i) => {
-        const x = -w / 2 + gap + dw / 2 + i * (dw + gap)
-        const hx = n === 1 ? dw / 2 - 40 : i === 0 ? dw / 2 - 40 : -dw / 2 + 40
-        return (
-          <group key={i} position={[x * MM, 0, z]}>
-            <mesh position={[0, (h / 2) * MM, 0]} castShadow>
-              <boxGeometry args={[dw * MM, (h - 2 * gap) * MM, PANEL * MM]} />
-              {mat}
-            </mesh>
-            <mesh position={[hx * MM, handleY * MM, (PANEL / 2 + 10) * MM]}>
-              <boxGeometry args={[12 * MM, Math.min(200, h * 0.25) * MM, 20 * MM]} />
-              {handle}
-            </mesh>
-          </group>
-        )
-      })}
-    </>
-  )
-}
-
-function CabinetMesh({
-  c,
-  selected,
-  onGrab,
-}: {
-  c: Cabinet
-  selected: boolean
-  onGrab: (e: ThreeEvent<PointerEvent>, item: PlacedItem) => void
-}) {
-  const { w, h, d } = c.size
-  const plinth = c.props.category === 'base' || c.props.category === 'high'
-  return (
-    <group
-      position={[c.position.x * MM, c.elevation * MM, c.position.y * MM]}
-      rotation={[0, -c.rotation, 0]}
-      onPointerDown={(e) => onGrab(e, c)}
-    >
-      <mesh position={[0, (h / 2) * MM, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w * MM, h * MM, d * MM]} />
-        <meshStandardMaterial color={c.props.color} roughness={0.7} />
-        {selected && <Edges color="#0b5cad" lineWidth={2} />}
-      </mesh>
-      {c.props.front === 'open' && (
-        <mesh position={[0, (h / 2) * MM, (d / 2 - PANEL) * MM]}>
-          <boxGeometry args={[(w - 2 * PANEL) * MM, (h - 2 * PANEL) * MM, 2 * MM]} />
-          <meshStandardMaterial color="#d9d6d0" />
-        </mesh>
-      )}
-      <Fronts c={c} />
-      {plinth && c.elevation > 0 && (
-        <mesh position={[0, (-c.elevation / 2) * MM, (d / 2 - 40) * MM]}>
-          <boxGeometry args={[w * MM, c.elevation * MM, PANEL * MM]} />
-          <meshStandardMaterial color={c.props.frontColor} roughness={0.6} />
-        </mesh>
-      )}
-      {c.props.worktop && (
-        <mesh position={[0, (h + WORKTOP_THICKNESS / 2) * MM, ((WORKTOP_DEPTH - d) / 2) * MM]} castShadow>
-          <boxGeometry args={[w * MM, WORKTOP_THICKNESS * MM, WORKTOP_DEPTH * MM]} />
-          <meshStandardMaterial color="#cbb79a" roughness={0.6} />
-        </mesh>
-      )}
-    </group>
-  )
-}
-
 /** Outlines and labels must not catch clicks (line raycasting has a wide threshold). */
 const noRaycast = () => null
 
@@ -348,9 +236,8 @@ export default function View3D() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [walls, setWalls] = useState<WallMode>('low')
   const [showPlan, setShowPlan] = useState(false)
-  const [newWidth, setNewWidth] = useState<Record<CabinetCategory, number>>({
-    base: 600, wall: 600, high: 600, wardrobe: 1000,
-  })
+  const [showFronts, setShowFronts] = useState(true)
+  const [showParts, setShowParts] = useState(false)
   const controls = useRef<OrbitImpl>(null)
   const [walk, setWalk] = useState(false)
   const walkInput = useRef(newWalkInput())
@@ -370,6 +257,7 @@ export default function View3D() {
   const selected = selectedItem && isCabinet(selectedItem) ? selectedItem : undefined
   const selectedF = selectedItem && isFurniture(selectedItem) ? selectedItem : undefined
   const bounds = useMemo(() => planBounds(project), [project])
+  const runs = useMemo(() => worktopRuns(project.cabinets), [project.cabinets])
   const clashes = useMemo(() => overlapping([...project.cabinets, ...project.items]), [project.cabinets, project.items])
   const wallHeight = walls === 'full' || walk ? project.ceilingHeight : LOW_WALL
 
@@ -424,7 +312,7 @@ export default function View3D() {
           c.rotation = snapped.rotation
           if (!shift && !isWallMounted(c)) {
             // Sit on top of whatever is underneath (desk, console, worktop…), else back on the floor.
-            const under = surfaceUnder(c.position, others)
+            const under = surfaceUnder(c.position, others, c)
             c.elevation = under ? topOf(under) : restHeight(c)
             if (under && c.props.onCounter && isCabinet(under) && under.props.worktop) c.rotation = under.rotation
           }
@@ -515,8 +403,8 @@ export default function View3D() {
     }
   }
 
-  const add = (category: CabinetCategory) => {
-    const c = createCabinet(category, bounds.center, newWidth[category])
+  const add = (category: CabinetCategory, width?: number, preset?: Preset) => {
+    const c = createCabinet(category, bounds.center, width, preset)
     update((p) => void p.cabinets.push(c))
     setSelectedId(c.id)
   }
@@ -555,10 +443,11 @@ export default function View3D() {
       if (mod && k === 'y') return e.preventDefault(), redo()
       if (mod) return
       if (k === 'delete' || k === 'backspace') return remove()
-      if (k === 'escape') return setSelectedId(null)
+      if (k === 'escape') return showParts ? setShowParts(false) : setSelectedId(null)
       if (k.startsWith('arrow') && selectedItem) return e.preventDefault(), nudge(k, e.shiftKey ? 100 : 10)
       if (k === 'r' && selectedItem) return rotate()
       if (k === 'd' && selectedItem) return duplicate()
+      if (k === 'f') return setShowFronts((v) => !v)
       if (k === 'w') return setWalls((m) => (m === 'full' ? 'low' : m === 'low' ? 'off' : 'full'))
     }
     window.addEventListener('keydown', down)
@@ -575,8 +464,6 @@ export default function View3D() {
     c.update()
   }
 
-  const interior = selected && interiorOf(selected)
-  const def = selected && CATEGORIES[selected.props.category]
 
   return (
     <div className="view3d">
@@ -587,27 +474,7 @@ export default function View3D() {
         </div>
         {tab === 'cabinets' ? (
           <>
-        <h3>Cabinets</h3>
-        <p className="muted small">Sized to IKEA SG METOD and PAX frames so their organisers fit.</p>
-        {(Object.keys(CATEGORIES) as CabinetCategory[]).map((cat) => {
-          const d = CATEGORIES[cat]
-          return (
-            <div key={cat} className="cat">
-              <div className="cat-title">
-                {d.label} <span className="muted">({d.system})</span>
-              </div>
-              <div className="row">
-                <select value={newWidth[cat]} onChange={(e) => setNewWidth({ ...newWidth, [cat]: +e.target.value })}>
-                  {d.widths.map((w) => <option key={w} value={w}>{w / 10} cm wide</option>)}
-                </select>
-                <button className="primary" onClick={() => add(cat)}>Add</button>
-              </div>
-            </div>
-          )
-        })}
-        <p className="muted small">
-          Drag to move; it snaps to walls and neighbours (hold Shift to place freely). R rotate · Arrows nudge · D duplicate · Del delete · W walls.
-        </p>
+        <CabinetCatalog onAdd={add} onParts={() => setShowParts(true)} />
           </>
         ) : (
           <>
@@ -658,6 +525,10 @@ export default function View3D() {
             <input type="checkbox" checked={showPlan} onChange={(e) => setShowPlan(e.target.checked)} /> Plan image
           </label>
           <span className="sep" />
+          <button className={showFronts ? '' : 'active'} onClick={() => setShowFronts((v) => !v)} title="Hide cabinet fronts to see inside (F)">
+            Inside <Kbd k="F" />
+          </button>
+          <span className="sep" />
           <button onClick={() => resetCamera(false)}>3D</button>
           <button onClick={() => resetCamera(true)}>Top</button>
           <span className="sep" />
@@ -700,8 +571,9 @@ export default function View3D() {
             <Walls lines={project.lines} rooms={project.rooms} openings={project.openings} height={wallHeight} rects={rects} finishes={fin} />
           )}
           {cabinets.map((c) => (
-            <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} onGrab={onGrab} />
+            <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} showFronts={showFronts} onGrab={onGrab} />
           ))}
+          <WorktopRuns runs={runs} cabinets={cabinets} onGrab={onGrab} />
           {furniture.map((f) => (
             <FurnitureObject key={f.id} f={f} selected={f.id === selectedId} onGrab={onGrab} />
           ))}
@@ -718,80 +590,18 @@ export default function View3D() {
       </div>
 
       <aside className="sidebar">
-        {selected && def && interior ? (
-          <section>
-            <h3>{def.label} · {def.system}</h3>
-            <div className="interior">
-              <strong>Interior for organisers</strong>
-              <div>
-                {interior.w} W × {interior.d} D × ~{interior.h} H mm
+        {selected ? (
+          <CabinetInspector
+            c={selected}
+            edit={edit}
+            actions={
+              <div className="row wrap">
+                <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
+                <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
+                <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
               </div>
-              {!interior.exactWD && <div className="muted small">PAX interior is estimated from 18 mm panels.</div>}
-            </div>
-            <label>
-              Width
-              <select value={selected.size.w} onChange={(e) => edit((c) => void (c.size.w = +e.target.value))}>
-                {def.widths.map((w) => <option key={w} value={w}>{w / 10} cm</option>)}
-              </select>
-            </label>
-            <label>
-              Height
-              <select value={selected.size.h} onChange={(e) => edit((c) => void (c.size.h = +e.target.value))}>
-                {def.heights.map((h) => <option key={h} value={h}>{h / 10} cm</option>)}
-              </select>
-            </label>
-            {def.depths.length > 1 && (
-              <label>
-                Depth
-                <select value={selected.size.d} onChange={(e) => edit((c) => void (c.size.d = +e.target.value))}>
-                  {def.depths.map((d) => <option key={d} value={d}>{d / 10} cm</option>)}
-                </select>
-              </label>
-            )}
-            <label>
-              Bottom above floor (mm)
-              <input
-                type="number"
-                step={10}
-                value={selected.elevation}
-                onChange={(e) => edit((c) => void (c.elevation = +e.target.value))}
-              />
-            </label>
-            <label>
-              Front
-              <select value={selected.props.front} onChange={(e) => edit((c) => void (c.props.front = e.target.value as FrontStyle))}>
-                <option value="doors">Doors</option>
-                <option value="drawers">Drawers</option>
-                <option value="open">Open (no front)</option>
-              </select>
-            </label>
-            <div className="row colors">
-              <label>
-                Frame
-                <input type="color" value={selected.props.color} onChange={(e) => edit((c) => void (c.props.color = e.target.value))} />
-              </label>
-              <label>
-                Front
-                <input type="color" value={selected.props.frontColor} onChange={(e) => edit((c) => void (c.props.frontColor = e.target.value))} />
-              </label>
-            </div>
-            {selected.props.category === 'base' && (
-              <label className="check">
-                <input type="checkbox" checked={selected.props.worktop} onChange={(e) => edit((c) => void (c.props.worktop = e.target.checked))} />
-                Worktop ({WORKTOP_THICKNESS} mm)
-              </label>
-            )}
-            <p className="muted small">
-              Frame {selected.size.w} × {selected.size.d} × {selected.size.h} mm
-              {(selected.props.category === 'base' || selected.props.category === 'high') &&
-                ` · on ${LEG_HEIGHT} mm legs`}
-            </p>
-            <div className="row">
-              <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
-              <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
-              <button className="danger" onClick={remove} title="Delete (Del)">Delete <Kbd k="Del" /></button>
-            </div>
-          </section>
+            }
+          />
         ) : selectedF ? (
           <section>
             <h3>Furniture</h3>
@@ -871,6 +681,7 @@ export default function View3D() {
         )}
         {!selectedItem && <FinishesPanel />}
       </aside>
+      {showParts && <PartsListDialog items={project.cabinets} onClose={() => setShowParts(false)} />}
     </div>
   )
 }

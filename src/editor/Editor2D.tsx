@@ -522,18 +522,27 @@ export function Editor2D() {
               </text>
             </g>
           ))}
-          {project.cabinets.filter(isCabinet).map((c) => (
-            <polygon
-              key={c.id}
-              points={footprint(c).map((p) => `${p.x},${p.y}`).join(' ')}
-              fill={c.props.category === 'wall' ? 'none' : '#fff'}
-              fillOpacity={0.8}
-              stroke="#6b7280"
-              strokeWidth={1.2 * px}
-              strokeDasharray={c.props.category === 'wall' ? `${4 * px} ${3 * px}` : undefined}
-              style={{ pointerEvents: 'none' }}
-            />
-          ))}
+          {project.cabinets.filter(isCabinet).map((c) => {
+            // Wall cabinets hang above and appliance spaces are empty: draw both dashed.
+            const dashed = ['wall', 'wallcorner', 'gap'].includes(c.props.category)
+            return (
+              <g key={c.id} style={{ pointerEvents: 'none' }}>
+                <polygon
+                  points={footprint(c).map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill={dashed ? 'none' : '#fff'}
+                  fillOpacity={0.8}
+                  stroke="#6b7280"
+                  strokeWidth={1.2 * px}
+                  strokeDasharray={dashed ? `${4 * px} ${3 * px}` : undefined}
+                />
+                {c.props.category === 'gap' && (
+                  <text x={c.position.x} y={c.position.y} fontSize={10 * px} textAnchor="middle" dominantBaseline="middle" className="label">
+                    {{ washer: 'Washer', dishwasher: 'Dishwasher', fridge: 'Fridge', other: 'Appliance' }[c.props.appliance ?? 'other']}
+                  </text>
+                )}
+              </g>
+            )
+          })}
 
           {/* White halo under each line keeps it readable over dark or grey scans. */}
           {project.lines.map((w) => (

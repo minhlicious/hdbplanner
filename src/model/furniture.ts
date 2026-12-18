@@ -36,6 +36,7 @@ export const FURNITURE: FurnitureDef[] = [
   { type: 'dishwasher', name: 'Dishwasher', group: 'Kitchen', size: { w: 600, d: 600, h: 820 }, color: '#d7dbe0', shape: 'box', wallSnap: true },
   // Laundry
   { type: 'washer', name: 'Washing machine', group: 'Laundry', size: { w: 600, d: 600, h: 850 }, color: '#f1f3f5', shape: 'washer', wallSnap: true },
+  { type: 'washerdryer', name: 'Washer dryer (Xiaomi 9 kg)', group: 'Laundry', size: { w: 598, d: 535, h: 850 }, color: '#f1f3f5', shape: 'washer', wallSnap: true },
   { type: 'dryer', name: 'Dryer', group: 'Laundry', size: { w: 600, d: 600, h: 850 }, color: '#f1f3f5', shape: 'washer', wallSnap: true },
   // Bathroom
   { type: 'shower', name: 'Shower area', group: 'Bathroom', size: { w: 900, d: 900, h: 2000 }, color: '#e8eef2', shape: 'shower', wallSnap: true },
