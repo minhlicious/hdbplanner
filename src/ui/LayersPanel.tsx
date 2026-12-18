@@ -2,20 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { useUi, type View } from '../state/ui'
 import { LAYER_VIEW, layerGroups, removeLayer, renameLayer, setLayerFlag, type Layer, type LayerKind, type LayerRef } from '../model/layers'
-import { Panel } from './Panel'
 
-const OPEN_KEY = 'hdbp:layersOpen'
-const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false
+/** Plan groups start folded: the list is mainly for furniture and cabinets. */
+const FOLDED: LayerKind[] = ['opening', 'line', 'room']
 
 /**
  * Photoshop-style list of everything in the flat, grouped by kind.
  * Tap a row to select it (switching between 2D and 3D if needed), the eye to hide it,
  * the lock to stop it being clicked or moved on the canvas.
  */
-export function LayersPanel({ view, selected, onSelect }: { view: View; selected: string | null; onSelect: (ref: LayerRef | null) => void }) {
+export function LayersList({ view, selected, onSelect }: { view: View; selected: string | null; onSelect: (ref: LayerRef | null) => void }) {
   const { project, update } = useStore()
   const groups = layerGroups(project)
-  const [collapsed, setCollapsed] = useState<Set<LayerKind>>(() => new Set())
+  const [collapsed, setCollapsed] = useState<Set<LayerKind>>(() => new Set(FOLDED))
   const [editing, setEditing] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -47,12 +46,7 @@ export function LayersPanel({ view, selected, onSelect }: { view: View; selected
   }
 
   return (
-    <Panel
-      className="layers"
-      title="Layers"
-      initialOpen={!narrow() && localStorage.getItem(OPEN_KEY) !== '0'}
-      onOpenChange={(o) => !narrow() && localStorage.setItem(OPEN_KEY, o ? '1' : '0')}
-    >
+    <div className="layers">
       <div className="layer-list" ref={list}>
         {groups.map((g) => {
           if (!g.layers.length) return null
@@ -132,7 +126,7 @@ export function LayersPanel({ view, selected, onSelect }: { view: View; selected
         {groups.every((g) => !g.layers.length) && <p className="muted small">Nothing placed yet. Lines, rooms, doors, cabinets and furniture show up here.</p>}
       </div>
       <p className="muted small layer-tip">Tap a selected name to rename it. Locked items can still be picked here.</p>
-    </Panel>
+    </div>
   )
 }
 

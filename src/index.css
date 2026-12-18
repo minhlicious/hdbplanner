@@ -95,7 +95,7 @@ button:disabled { opacity: .5; cursor: default; }
 .sidebar .colors label { flex: 1; }
 .sidebar input[type=color] { width: 100%; height: 32px; padding: 2px; }
 .seg { display: flex; margin: 4px 0 10px; }
-.seg button { flex: 1; border-radius: 0; }
+.seg button { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; border-radius: 0; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }
 .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 .seg button.active { background: #e3edf8; color: var(--accent); }
@@ -335,26 +335,33 @@ input.layer-name { border: 1px solid var(--accent); border-radius: 4px; backgrou
 .layer-row.group .layer-name { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
 .layer-row .caret { display: inline-block; width: 10px; }
 .layer-tip { margin: 6px 4px 2px; font-size: 12px; }
-/* Wide screens: a floating box on the plan that folds up to its title. */
-@media (min-width: 901px) {
-  .layers { position: absolute; z-index: 3; top: 8px; left: 8px; width: 260px; max-height: calc(100% - 24px); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px #0001; overflow: hidden; }
-  .stage .layers { top: 56px; max-height: calc(100% - 72px); }
-  .layers > .sheet-handle { display: flex; align-items: center; width: 100%; padding: 6px 10px; border: none; border-radius: 0; background: none; font-weight: 600; text-align: left; }
-  .layers > .sheet-handle .grip { display: none; }
-  .layers > .sheet-handle::after { content: '▾'; margin-left: auto; color: #6b7280; }
-  .layers:not(.open) > .sheet-handle::after { content: '▸'; }
-  .layers > .panel-body { display: block; min-height: 0; overflow: auto; padding: 4px 6px 6px; border-top: 1px solid var(--border); }
-  .layers:not(.open) > .panel-body { display: none; }
-}
-/* Narrow screens: a third bottom sheet in 3D, a second one in 2D, side by side while closed. */
+/* Narrow screens: bigger tap targets in the list. */
 @media (max-width: 900px) {
   .layer-row button.icon { padding: 8px; }
   .layer-name { padding: 8px 6px; font-size: 15px; }
   .layer-row button.icon.dim { color: #6b7280; }
-  .editor2d .layers.panel:not(.open) { right: 50%; border-radius: 14px 0 0 0; }
+  /* 2D has two sheets too now: Layers on the left, Plan settings on the right. */
+  .editor2d .catalog.panel:not(.open) { right: 50%; border-radius: 14px 0 0 0; }
   .editor2d .sidebar.panel:not(.open) { left: 50%; border-radius: 0 14px 0 0; border-left: 1px solid var(--border); }
-  .view3d .catalog.panel:not(.open) { right: 66.667%; }
-  .view3d .layers.panel:not(.open) { left: 33.333%; right: 33.333%; border-radius: 0; border-left: 1px solid var(--border); }
-  .view3d .sidebar.panel:not(.open) { left: 66.667%; }
-  .panel-body > .layer-list { padding-top: 2px; }
+  .editor2d .panel.open ~ .panel, .editor2d .panel:has(~ .panel.open) { display: none; }
+  .panel-head { display: none; }
+}
+/* Wide screens: both side panels fold to a thin strip. */
+.panel-head { display: none; }
+@media (min-width: 901px) {
+  .editor2d { grid-template-columns: auto 1fr auto; }
+  .view3d { grid-template-columns: auto 1fr auto; }
+  .editor2d > .catalog { width: 240px; }
+  .view3d > .catalog { width: 240px; }
+  .editor2d > .sidebar, .view3d > .sidebar { width: 280px; }
+  .panel { position: relative; overflow-x: clip; }
+  .panel-head { display: flex; align-items: center; gap: 6px; position: sticky; top: -8px; z-index: 2; margin: -8px -14px 6px; padding: 6px 8px; background: #fff; border-bottom: 1px solid #eee; }
+  .side-right .panel-head { flex-direction: row-reverse; }
+  .panel-title { flex: 1; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+  .side-right .panel-title { text-align: right; }
+  .panel-head .fold { margin: 0; padding: 0 8px; line-height: 22px; font-size: 15px; }
+  .panel.folded { width: 36px !important; padding: 0; overflow: hidden; }
+  .panel.folded > .panel-body { display: none; }
+  .panel.folded .panel-head { flex-direction: column; margin: 0; padding: 6px 0; border: none; gap: 10px; }
+  .panel.folded .panel-title { writing-mode: vertical-rl; text-align: left; }
 }

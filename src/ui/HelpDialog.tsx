@@ -113,7 +113,7 @@ const SECTIONS: Section[] = [
     title: 'Layers',
     body: (
       <>
-        <p>The <b>Layers</b> box (a bottom sheet on phones) lists everything you've added: walls, rooms, doors and windows, cabinets and furniture.</p>
+        <p><b>Layers</b> lists everything you've added, furniture and cabinets first, then doors and windows, walls and rooms (folded until you open them). It is the left panel in 2D and the <b>Layers</b> tab of the left panel in 3D. The <b>«</b> and <b>»</b> buttons fold either side panel away.</p>
         <ul>
           <li>Tap a name to select it. A cabinet picked in 2D (or a wall picked in 3D) switches views for you.</li>
           <li>The <b>eye</b> hides it in both views. The eye on a group heading hides the whole group.</li>
@@ -149,7 +149,7 @@ const SECTIONS: Section[] = [
           <li>The floating bar has <b>Undo</b>, <b>Redo</b>, <b>Back</b> (remove the last point), <b>Done</b> (finish a line or room), <b>Delete</b>, <b>Free angle</b> (same as holding Shift) and <b>Fit</b>.</li>
         </ul>
         <h4>3D view</h4>
-        <p>One finger orbits, two fingers zoom and pan. Drag an item to move it. On narrow screens the panels are sheets at the bottom: tap or swipe up <b>Add items</b> or <b>Properties</b>.</p>
+        <p>One finger orbits, two fingers zoom and pan. Drag an item to move it. On narrow screens the panels are sheets at the bottom: tap or swipe up <b>Items</b> or <b>Properties</b> (in 2D, <b>Layers</b> or <b>Plan settings</b>).</p>
       </>
     ),
   },
