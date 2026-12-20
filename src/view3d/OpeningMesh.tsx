@@ -5,8 +5,9 @@ const MM = 1 / 1000
 /**
  * Lintel above, sill below (windows), and the door leaf or window frame + glass, in the
  * opening's local space: x along the span, z into the wall body, y up.
+ * `doorsOpen`: swing leaves stand at 90° on their swing side; sliding panels stack at one end.
  */
-export function OpeningMesh({ o, wallHeight, wallColor = '#d8d3cb' }: { o: Opening; wallHeight: number; wallColor?: string }) {
+export function OpeningMesh({ o, wallHeight, wallColor = '#d8d3cb', doorsOpen = false }: { o: Opening; wallHeight: number; wallColor?: string; doorsOpen?: boolean }) {
   const { u, width } = frame(o)
   const { n } = frame(o)
   const cx = (o.a.x + o.b.x) / 2 + (n.x * o.depth) / 2
@@ -31,9 +32,28 @@ export function OpeningMesh({ o, wallHeight, wallColor = '#d8d3cb' }: { o: Openi
     if (h > 0) {
       const leafColor = o.type === 'shelter' ? '#8b9096' : '#b08d68'
       const t = o.type === 'shelter' ? 60 : 40
+      const sz = o.flipSwing ? 1 : -1
       // Closed leaves sit in the wall thickness, near the swing face.
-      const z = (o.flipSwing ? 1 : -1) * (o.depth / 2 - t / 2 - 5)
-      if (o.type === 'single' || o.type === 'shelter') {
+      const z = sz * (o.depth / 2 - t / 2 - 5)
+      /** A leaf of width `w` hinged at x = hx, opened 90° out of the swing face; handle near its free edge. */
+      const openLeaf = (w: number, hx: number, key: string, handle: boolean, extra: object = {}) => {
+        const inward = hx > 0 ? -1 : 1
+        const x = hx + inward * (t / 2 + 5)
+        parts.push(box(t, h, w, x, h / 2, sz * (o.depth / 2 + w / 2), leafColor, extra, key))
+        if (handle) parts.push(box(40, 150, 20, x + inward * (t / 2 + 20), 1000, sz * (o.depth / 2 + w - 80), '#9aa0a6', { metalness: 0.8 }, key + '-handle'))
+      }
+      if (doorsOpen && (o.type === 'single' || o.type === 'shelter')) {
+        openLeaf(width - 10, (o.flipHinge ? 1 : -1) * (width / 2), 'leaf', true, { metalness: o.type === 'shelter' ? 0.5 : 0 })
+      } else if (doorsOpen && o.type === 'double') {
+        openLeaf(width / 2 - 10, -width / 2, 'l1', false)
+        openLeaf(width / 2 - 10, width / 2, 'l2', false)
+      } else if (doorsOpen) {
+        // Sliding: both panels stacked at the a end.
+        parts.push(
+          box(width * 0.55, h, 30, -width * 0.225, h / 2, -25, leafColor, {}, 's1'),
+          box(width * 0.55, h, 30, -width * 0.225, h / 2, 25, leafColor, {}, 's2'),
+        )
+      } else if (o.type === 'single' || o.type === 'shelter') {
         parts.push(box(width - 10, h, t, 0, h / 2, z, leafColor, { metalness: o.type === 'shelter' ? 0.5 : 0 }, 'leaf'))
         const hx = (o.flipHinge ? -1 : 1) * (width / 2 - 80)
         parts.push(box(20, 150, 40, hx, 1000, z + (o.flipSwing ? 1 : -1) * (t / 2 + 20), '#9aa0a6', { metalness: 0.8 }, 'handle'))

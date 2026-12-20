@@ -100,7 +100,7 @@ const SECTIONS: Section[] = [
       <>
         <p>With nothing selected in 3D, the right panel shows <b>Colours</b>. Pick <b>Whole flat</b> or one room, then a wall colour and a floor (oak, walnut, tiles, marble and more, or any colour). Bathrooms, yard and balcony default to grey tile. <b>Use flat default</b> removes a room's own colours.</p>
         <p><b>Outside</b> shows sky and neighbouring blocks. Set the <b>storey</b> so the view out of the windows matches your floor.</p>
-        <p><b>Walk</b> puts you inside at eye height. Walls stop you and doors let you through.</p>
+        <p><b>Walk</b> puts you inside at eye height. Walls stop you and doorways let you through. Doors start wide open; <b>Close doors</b> (or <K>O</K>) shuts them all and opens them again.</p>
         <ul>
           <li>Computer: <K>W</K><K>A</K><K>S</K><K>D</K> or arrows to walk, hold <K>Shift</K> to hurry, drag to look, click the floor to jump there, <K>Esc</K> to leave.</li>
           <li>iPhone / iPad: left thumb anywhere on the left side is a joystick, drag on the right to look, tap the floor to jump there.</li>
@@ -177,7 +177,7 @@ const SECTIONS: Section[] = [
         ]} />
         <h4>Walk mode</h4>
         <KeyTable rows={[
-          ['W A S D / arrows', 'Walk'], ['Shift (hold)', 'Hurry'], ['Drag', 'Look around'], ['Click floor', 'Jump there'], ['Esc', 'Leave walk mode'],
+          ['W A S D / arrows', 'Walk'], ['Shift (hold)', 'Hurry'], ['Drag', 'Look around'], ['Click floor', 'Jump there'], ['O', 'Close or open all doors'], ['Esc', 'Leave walk mode'],
         ]} />
       </>
     ),

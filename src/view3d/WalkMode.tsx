@@ -9,7 +9,7 @@ const MM = 1 / 1000
 const SPEED = 1400 // mm/s
 const LOOK = 0.005 // rad per px dragged
 
-/** First-person camera: eye height, walls block, doors are gaps. Restores the orbit camera on exit. */
+/** First-person camera: eye height, walls block, doorways are gaps (leaves never block). Restores the orbit camera on exit. */
 export function WalkControls({ input: inputRef, lines, rooms, fallback }: { input: React.RefObject<WalkInput>; lines: Line[]; rooms: Room[]; fallback: Vec2 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const pos = useRef<Vec2>(fallback)
@@ -79,7 +79,7 @@ const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowrig
  * Covers the 3D stage while walking. Touch: left thumb is a joystick, drag elsewhere to look,
  * tap the floor to jump there. Mouse: drag to look, click to jump. Keys: WASD / arrows, Shift to hurry.
  */
-export function WalkOverlay({ input: inputRef, onExit }: { input: React.RefObject<WalkInput>; onExit: () => void }) {
+export function WalkOverlay({ input: inputRef, onExit, doorsOpen, onToggleDoors }: { input: React.RefObject<WalkInput>; onExit: () => void; doorsOpen: boolean; onToggleDoors: () => void }) {
   const I = () => inputRef.current
   const el = useRef<HTMLDivElement>(null)
   const ptrs = useRef(new Map<number, { kind: 'stick' | 'look'; x0: number; y0: number; x: number; y: number; t0: number }>())
@@ -91,6 +91,7 @@ export function WalkOverlay({ input: inputRef, onExit }: { input: React.RefObjec
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase()
       if (k === 'escape') return onExit()
+      if (k === 'o' && !e.repeat) return onToggleDoors()
       if (KEYS.includes(k)) keys.add(k)
     }
     const up = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase())
@@ -104,7 +105,7 @@ export function WalkOverlay({ input: inputRef, onExit }: { input: React.RefObjec
       window.removeEventListener('blur', blur)
       keys.clear()
     }
-  }, [inputRef, onExit])
+  }, [inputRef, onExit, onToggleDoors])
 
   const local = (e: React.PointerEvent) => {
     const r = el.current!.getBoundingClientRect()
@@ -165,6 +166,7 @@ export function WalkOverlay({ input: inputRef, onExit }: { input: React.RefObjec
     >
       <div className="walk-bar" onPointerDown={(e) => e.stopPropagation()}>
         <button className="primary" onClick={onExit}>Exit walk</button>
+        <button onClick={onToggleDoors} title="Open or close every door (O)">{doorsOpen ? 'Close doors' : 'Open doors'}</button>
         <span className="walk-hint">
           Drag to look · tap the floor to jump · <span className="kb">WASD / arrows to walk, Shift to hurry</span>
           <span className="touch">left thumb to walk</span>
