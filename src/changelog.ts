@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 'more-furniture',
+    date: '2026-12-20',
+    title: 'L-shaped desk and more furniture',
+    items: [
+      'New L-shaped desk. A chair fits in its corner without showing as an overlap.',
+      'Mirror flips the L-shaped desk and L-shaped sofa to the other side.',
+      'Added 21 more items, including an armchair, 2-seat sofa, round dining table, dressing table, chest of drawers, freestanding wardrobe, storage bed, bar stool, kitchen island, drying rack, mirror cabinet, ceiling fan and altar cabinet.',
+    ],
+  },
+  {
     id: 'whats-new',
     date: '2026-12-18',
     title: "What's new",

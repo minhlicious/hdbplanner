@@ -1,7 +1,7 @@
 import { isCabinet, WORKTOP_THICKNESS } from './catalog'
-import { FURNITURE, isFurniture } from './furniture'
+import { FURNITURE, isFurniture, planParts } from './furniture'
 import { pointInPolygon } from './geometry'
-import { footprint, frontDir, widthDir } from './placement'
+import { frontDir, widthDir } from './placement'
 import type { PlacedItem, Vec2 } from './types'
 
 /** Height of an item's top surface above the floor (worktop included). */
@@ -33,7 +33,7 @@ const fitsUnder = (space: PlacedItem, item?: PlacedItem) =>
 export function surfaceUnder(p: Vec2, candidates: PlacedItem[], item?: PlacedItem): PlacedItem | undefined {
   let best: PlacedItem | undefined
   for (const c of candidates) {
-    if (!canHold(c) || fitsUnder(c, item) || !pointInPolygon(p, footprint(c))) continue
+    if (!canHold(c) || fitsUnder(c, item) || !planParts(c).some((fp) => pointInPolygon(p, fp))) continue
     if (!best || topOf(c) > topOf(best)) best = c
   }
   return best
@@ -47,9 +47,9 @@ export function stackedOn(root: PlacedItem, all: PlacedItem[]): PlacedItem[] {
   while (queue.length) {
     const base = queue.shift()!
     if (!canHold(base) || defOf(base)?.flat) continue
-    const top = topOf(base), fp = footprint(base)
+    const top = topOf(base), fps = planParts(base)
     for (const i of all) {
-      if (seen.has(i.id) || isWallMounted(i) || Math.abs(i.elevation - top) > 2 || !pointInPolygon(i.position, fp)) continue
+      if (seen.has(i.id) || isWallMounted(i) || Math.abs(i.elevation - top) > 2 || !fps.some((fp) => pointInPolygon(i.position, fp))) continue
       seen.add(i.id)
       out.push(i)
       queue.push(i)
@@ -102,7 +102,10 @@ export function overlaps(a: PlacedItem, b: PlacedItem) {
   if (defOf(a)?.flat || defOf(b)?.flat) return false // furniture stands on rugs
   const [a0, a1] = solidSpan(a), [b0, b1] = solidSpan(b)
   if (a1 <= b0 + 1 || b1 <= a0 + 1) return false
-  const pa = footprint(a), pb = footprint(b)
+  return planParts(a).some((pa) => planParts(b).some((pb) => convexOverlap(pa, pb)))
+}
+
+function convexOverlap(pa: Vec2[], pb: Vec2[]) {
   for (const poly of [pa, pb]) {
     for (let i = 0; i < 4; i++) {
       const e = { x: poly[(i + 1) % 4].x - poly[i].x, y: poly[(i + 1) % 4].y - poly[i].y }

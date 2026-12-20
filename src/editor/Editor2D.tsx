@@ -4,7 +4,7 @@ import { newId, ROOM_TYPES, type LayerFlags, type Project, type RoomType, type V
 import { useStore } from '../state/store'
 import { deleteImage, putImage } from '../storage/projects'
 import { isCabinet } from '../model/catalog'
-import { isFurniture } from '../model/furniture'
+import { isFurniture, planOutline } from '../model/furniture'
 import { footprint } from '../model/placement'
 import { ROOM_COLORS } from './roomColors'
 import { Panel } from '../ui/Panel'
@@ -628,7 +628,7 @@ export function Editor2D() {
             {project.items.filter(isFurniture).filter(visible).map((f) => (
               <g key={f.id} style={{ pointerEvents: 'none' }}>
                 <polygon
-                  points={footprint(f).map((p) => `${p.x},${p.y}`).join(' ')}
+                  points={planOutline(f).map((p) => `${p.x},${p.y}`).join(' ')}
                   fill="#fff"
                   fillOpacity={0.7}
                   stroke="#9ca3af"

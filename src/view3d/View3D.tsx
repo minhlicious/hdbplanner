@@ -16,7 +16,7 @@ import { useBackground } from '../editor/useBackground'
 import { wallMass } from './wallMass'
 import { OpeningMesh } from './OpeningMesh'
 import type { Opening } from '../model/openings'
-import { createFurniture, customModelItem, FURNITURE, isFurniture, type Furniture } from '../model/furniture'
+import { createFurniture, customModelItem, FURNITURE, isFurniture, isHanded, type Furniture } from '../model/furniture'
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
 import { Panel } from '../ui/Panel'
@@ -728,8 +728,11 @@ export default function View3D({ present = false }: { present?: boolean }) {
               </div>
               {notice && <p className="muted small">{notice}</p>}
             </div>
-            <div className="row">
+            <div className="row wrap">
               <button onClick={rotate} title="Rotate 90° (R)">Rotate <Kbd k="R" /></button>
+              {isHanded(selectedF.props.shape) && (
+                <button onClick={() => editF((f) => void (f.props.mirrored = !f.props.mirrored))} title="Swap the short side to the other end">Mirror</button>
+              )}
               <button onClick={duplicate} title="Duplicate (D)">Duplicate <Kbd k="D" /></button>
               <button className="danger" onClick={remove} disabled={!!selectedItem?.locked} title={selectedItem?.locked ? "Locked: unlock it in Layers to delete" : "Delete (Del)"}>Delete <Kbd k="Del" /></button>
             </div>
