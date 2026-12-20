@@ -27,6 +27,15 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
+    id: 'walk-open-doors',
+    date: '2026-12-20',
+    title: 'Open doors when walking',
+    items: [
+      'Doors now stand wide open when you walk around, so you can see into each room.',
+      'Use Close doors (or press O) to shut them all, and again to open them.',
+    ],
+  },
+  {
     id: 'whats-new',
     date: '2026-12-18',
     title: "What's new",
