@@ -2,7 +2,7 @@ import { useGLTF } from '@react-three/drei'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type { Furniture } from '../model/furniture'
+import { L_ARM, type Furniture } from '../model/furniture'
 import { getImage } from '../storage/projects'
 
 const MM = 1 / 1000
@@ -149,7 +149,7 @@ export function ProceduralShape({ f }: { f: Furniture }) {
       )
     case 'lsofa': {
       // Long run along the back, chaise on the right, front faces +z.
-      const seat = 900, arm = 180
+      const seat = L_ARM.lsofa!, arm = 180
       const cushion = new THREE.Color(c).offsetHSL(0, 0, 0.06).getStyle()
       return (
         <>
@@ -220,6 +220,119 @@ export function ProceduralShape({ f }: { f: Furniture }) {
         </>
       )
     }
+    case 'ldesk': {
+      // Long top along the back, return on the right coming forward, front faces +z.
+      const arm = Math.min(L_ARM.ldesk!, w - 100, d - 100), t = 30, leg = 40
+      const posts: [number, number][] = [
+        [-w / 2 + leg, -d / 2 + leg], [-w / 2 + leg, -d / 2 + arm - leg], [w / 2 - leg, -d / 2 + leg],
+        [w / 2 - leg, d / 2 - leg], [w / 2 - arm + leg, d / 2 - leg],
+      ]
+      return (
+        <>
+          <B w={w} d={arm} h={t} y={h - t / 2} z={-d / 2 + arm / 2} color={c} />
+          <B w={arm} d={d - arm} h={t} x={w / 2 - arm / 2} y={h - t / 2} z={arm / 2} color={c} />
+          {posts.map(([x, z]) => <B key={`${x},${z}`} w={leg} d={leg} h={h - t} x={x} z={z} y={(h - t) / 2} color="#2b2f33" />)}
+        </>
+      )
+    }
+    case 'roundtable': {
+      const r = Math.min(w, d) / 2
+      return (
+        <>
+          <Cyl r={r} h={30} y={h - 15} color={c} />
+          <Cyl r={45} h={h - 30} y={(h - 30) / 2} color={c} />
+          <Cyl r={r * 0.45} h={25} y={12} color={c} />
+        </>
+      )
+    }
+    case 'stool': {
+      const r = Math.min(w, d) / 2
+      return (
+        <>
+          <Cyl r={r * 0.85} h={50} y={h - 25} color={c} />
+          <Cyl r={22} h={h - 50} y={(h - 50) / 2} color="#9aa0a6" />
+          <Cyl r={r * 0.9} h={20} y={10} color="#9aa0a6" />
+          <Cyl r={r * 0.6} h={12} y={h * 0.4} color="#9aa0a6" />
+        </>
+      )
+    }
+    case 'rack': {
+      const bars = Math.max(3, Math.round(d / 100))
+      return (
+        <>
+          {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
+            <B key={`${sx}${sz}`} w={20} d={20} h={h} x={sx * (w / 2 - 10)} z={sz * (d / 2 - 10)} y={h / 2} color={c} metal={0.6} />
+          )))}
+          {Array.from({ length: bars }, (_, k) => (
+            <B key={k} w={w} d={12} h={12} y={h - 6} z={-d / 2 + 10 + (k * (d - 20)) / (bars - 1)} color={c} metal={0.6} />
+          ))}
+          {[-1, 1].map((sz) => <B key={sz} w={w} d={15} h={15} y={h * 0.25} z={sz * (d / 2 - 10)} color={c} metal={0.6} />)}
+        </>
+      )
+    }
+    case 'ceilingfan': {
+      const blade = w / 2
+      return (
+        <>
+          <Cyl r={15} h={h - 120} y={120 + (h - 120) / 2} color={c} />
+          <Cyl r={110} h={120} y={60} color={c} />
+          {[0, 1, 2].map((k) => (
+            <group key={k} rotation={[0, (k * 2 * Math.PI) / 3, 0]}>
+              <B w={blade - 80} d={130} h={8} x={80 + (blade - 80) / 2} y={70} color={c} />
+            </group>
+          ))}
+        </>
+      )
+    }
+    case 'standfan': {
+      const r = Math.min(w / 2, 220)
+      return (
+        <>
+          <Cyl r={Math.min(w, d) * 0.4} h={30} y={15} color={c} />
+          <Cyl r={15} h={h - r} y={(h - r) / 2} color={c} />
+          <B w={120} d={180} h={120} y={h - r} z={-40} color={c} />
+          <mesh position={[0, (h - r) * MM, 60 * MM]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[r * MM, r * MM, 100 * MM, 32, 1, true]} />
+            <meshStandardMaterial color="#c0c5ca" wireframe />
+          </mesh>
+        </>
+      )
+    }
+    case 'drawers': {
+      const n = Math.max(2, Math.round(h / 250)), gap = 6, front = (h - 60) / n
+      return (
+        <>
+          <B w={w} d={d} h={h} y={h / 2} color={c} />
+          {Array.from({ length: n }, (_, k) => (
+            <group key={k}>
+              <B w={w - 2 * gap} d={18} h={front - gap} y={60 + k * front + front / 2} z={d / 2 + 9} color={c} />
+              <B w={Math.min(160, w * 0.3)} d={20} h={20} y={60 + k * front + front / 2} z={d / 2 + 28} color="#888" metal={0.8} />
+            </group>
+          ))}
+        </>
+      )
+    }
+    case 'wardrobe': {
+      const doors = Math.max(2, Math.round(w / 500)), dw = w / doors
+      return (
+        <>
+          <B w={w} d={d} h={h} y={h / 2} color={c} />
+          {Array.from({ length: doors }, (_, k) => (
+            <group key={k}>
+              <B w={dw - 6} d={18} h={h - 100} x={-w / 2 + dw * k + dw / 2} y={50 + (h - 100) / 2} z={d / 2 + 9} color={c} />
+              <B w={20} d={20} h={300} x={-w / 2 + dw * k + (k % 2 ? 60 : dw - 60)} y={h * 0.5} z={d / 2 + 28} color="#888" metal={0.8} />
+            </group>
+          ))}
+        </>
+      )
+    }
+    case 'mirror':
+      return (
+        <>
+          <B w={w} d={d} h={h} y={h / 2} color={c} />
+          <B w={w - 30} d={6} h={h - 30} y={h / 2} z={d / 2 + 3} color="#dbe9ef" rough={0.1} metal={0.2} />
+        </>
+      )
     default:
       return <B w={w} d={d} h={h} y={h / 2} color={c} />
   }
@@ -272,14 +385,17 @@ function GlbModel({ url, f }: { url: string; f: Furniture }) {
 
 export function FurnitureBody({ f }: { f: Furniture }) {
   const url = useBlobUrl(f.props.modelId)
-  if (f.props.modelId && url) {
-    return (
-      <Suspense fallback={<ProceduralShape f={f} />}>
-        <GlbModel url={url} f={f} />
-      </Suspense>
-    )
-  }
-  return <ProceduralShape f={f} />
+  return (
+    <group scale={[f.props.mirrored ? -1 : 1, 1, 1]}>
+      {f.props.modelId && url ? (
+        <Suspense fallback={<ProceduralShape f={f} />}>
+          <GlbModel url={url} f={f} />
+        </Suspense>
+      ) : (
+        <ProceduralShape f={f} />
+      )}
+    </group>
+  )
 }
 
 /** Native size of a GLB in mm (assumes the file is in metres, the glTF convention). */

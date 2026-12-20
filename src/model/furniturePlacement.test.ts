@@ -101,3 +101,23 @@ it('does not flag furniture standing on a rug', () => {
   const rug = createFurniture(def('rug'), { x: 0, y: 0 })
   expect(overlaps(rug, createFurniture(def('coffee'), { x: 0, y: 0 }))).toBe(false)
 })
+
+describe('L-shaped furniture', () => {
+  // 1500 × 1500 desk at the origin: back arm along y ∈ [-750, -150], return on the right x ∈ [150, 750].
+  const desk = createFurniture(def('ldesk'), { x: 0, y: 0 })
+  const chairAt = (x: number, y: number) => createFurniture(def('officechair'), { x, y })
+  it('leaves the inside corner free for a chair', () => {
+    expect(overlaps(desk, chairAt(-300, 400))).toBe(false)
+    expect(overlaps(desk, chairAt(-300, -400))).toBe(true)
+    expect(overlaps(desk, chairAt(450, 400))).toBe(true)
+  })
+  it('moves the return to the left when mirrored', () => {
+    const m = { ...desk, props: { ...desk.props, mirrored: true } }
+    expect(overlaps(m, chairAt(450, 400))).toBe(false)
+    expect(overlaps(m, chairAt(-450, 400))).toBe(true)
+  })
+  it('only holds things on the desktop', () => {
+    expect(surfaceUnder({ x: -300, y: 400 }, [desk])).toBeUndefined()
+    expect(surfaceUnder({ x: -300, y: -400 }, [desk])).toBe(desk)
+  })
+})

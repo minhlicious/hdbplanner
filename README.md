@@ -10,7 +10,7 @@ Plan an HDB flat in the browser: trace a floor plan, mark rooms, design cabinets
 - **Rooms, doors and windows:** click inside a room to outline it from your lines or the image, or draw it by hand; single, double, sliding and shelter doors; casement, sliding and bay windows.
 - **3D view:** orbit, pan and zoom; walls full, low or off; wall colours and floor finishes per room; sky and neighbouring blocks set to your storey; first-person **Walk** mode with doors open (O closes or opens them all).
 - **Cabinets:** IKEA SG METOD, BESTÅ and PAX sized frames with fronts, interiors, corners, appliance spaces and joined worktops; they snap to walls and neighbours, and a parts list groups what to buy.
-- **Furniture:** appliances and furniture as boxes or your own .glb models; rotation ring, wall snapping, stacking, overlap and wall-gap guides.
+- **Furniture:** about 60 common HDB appliances and furniture (L-shaped desk and sofa with a Mirror option, fans, drying rack, altar cabinet and more) or your own .glb models; rotation ring, wall snapping, stacking, overlap and wall-gap guides.
 - **Layers:** hide, lock, rename and delete anything placed.
 - **Present mode:** hides every control, and can pack the flat with horses, people and cash or drop them in as ragdolls.
 - **Projects:** saved in the browser, export and import as files, optional Google Drive sync.
