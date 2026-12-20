@@ -1,6 +1,6 @@
 import { Html, Line as DreiLine, OrbitControls } from '@react-three/drei'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitImpl } from 'three-stdlib'
 import { createCabinet, isCabinet, worktopRuns, type Cabinet, type CabinetCategory, type Preset } from '../model/catalog'
@@ -87,7 +87,7 @@ function Wall({ line, height, color }: { line: Line; height: number; color: stri
 }
 
 /** Walls: solid mass between traced faces, plus thin panels for lone lines not backed by mass. */
-function Walls({ lines, rooms, openings, height, rects, finishes }: { lines: Line[]; rooms: Room[]; openings: Opening[]; height: number; rects: Rect[]; finishes: Finishes }) {
+function Walls({ lines, rooms, openings, height, rects, finishes, doorsOpen = false }: { lines: Line[]; rooms: Room[]; openings: Opening[]; height: number; rects: Rect[]; finishes: Finishes; doorsOpen?: boolean }) {
   const lone = useMemo(() => {
     const inMass = (p: Vec2) => rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)
     return lines.filter((l) => {
@@ -103,7 +103,7 @@ function Walls({ lines, rooms, openings, height, rects, finishes }: { lines: Lin
   return (
     <>
       <WallMass rects={rects} rooms={rooms} finishes={finishes} height={height} />
-      {openings.map((o) => <OpeningMesh key={o.id} o={o} wallHeight={height} wallColor={finishes.wallColor} />)}
+      {openings.map((o) => <OpeningMesh key={o.id} o={o} wallHeight={height} wallColor={finishes.wallColor} doorsOpen={doorsOpen} />)}
       {lone.map((l) => <Wall key={l.id} line={l} height={height} color={finishes.wallColor} />)}
     </>
   )
@@ -247,6 +247,8 @@ export default function View3D({ present = false }: { present?: boolean }) {
   const [showParts, setShowParts] = useState(false)
   const controls = useRef<OrbitImpl>(null)
   const [walk, setWalk] = useState(false)
+  const [doorsOpen, setDoorsOpen] = useState(true)
+  const toggleDoors = useCallback(() => setDoorsOpen((v) => !v), [])
   const walkInput = useRef(newWalkInput())
   const visibleLines = useMemo(() => project.lines.filter(visible), [project.lines])
   const rects = useMemo(() => wallMass(visibleLines, project.rooms, project.openings), [visibleLines, project.rooms, project.openings])
@@ -577,7 +579,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
           <button onClick={() => resetCamera(false)}>3D</button>
           <button onClick={() => resetCamera(true)}>Top</button>
           <span className="sep" />
-          <button className="primary" onClick={() => { setSelectedId(null); setWalk(true) }} title="Walk around at eye height">Walk</button>
+          <button className="primary" onClick={() => { setSelectedId(null); setDoorsOpen(true); setWalk(true) }} title="Walk around at eye height">Walk</button>
         </div>
         <Canvas
           shadows
@@ -613,7 +615,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
           {showPlan && <PlanImage project={project} />}
           {project.rooms.filter(visible).map((r) => <RoomFloor key={r.id} room={r} finishes={fin} ceiling={walk ? project.ceilingHeight : undefined} />)}
           {(walls !== 'off' || walk) && (
-            <Walls lines={visibleLines} rooms={project.rooms} openings={project.openings.filter(visible)} height={wallHeight} rects={rects} finishes={fin} />
+            <Walls lines={visibleLines} rooms={project.rooms} openings={project.openings.filter(visible)} height={wallHeight} rects={rects} finishes={fin} doorsOpen={walk && doorsOpen} />
           )}
           {cabinets.map((c) => (
             <CabinetMesh key={c.id} c={c} selected={c.id === selectedId} showFronts={showFronts} onGrab={onGrab} />
@@ -645,7 +647,7 @@ export default function View3D({ present = false }: { present?: boolean }) {
           <CrowdPanel counts={crowd} setCounts={setCrowd} room={crowdLayout.room} onShuffle={() => setCrowdSeed((s) => s + 1)} onClose={() => setCrowdOpen(false)}
             dropKind={dropKind} setDropKind={setDropKind} dropped={dropped} onClearDrops={() => { setDropped(0); setDropsKey((k) => k + 1) }} />
         )}
-        {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} />}
+        {walk && <WalkOverlay input={walkInput} onExit={() => setWalk(false)} doorsOpen={doorsOpen} onToggleDoors={toggleDoors} />}
         {project.lines.length === 0 && (
           <p className="stage-hint muted">Trace walls in the 2D plan first; cabinets snap to them here.</p>
         )}
