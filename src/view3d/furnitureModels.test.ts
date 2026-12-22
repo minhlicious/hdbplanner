@@ -8,11 +8,13 @@ const bounds = (parts: { geometry: THREE.BufferGeometry }[]) => {
   for (const p of parts) box.union(new THREE.Box3().setFromBufferAttribute(p.geometry.getAttribute('position') as THREE.BufferAttribute))
   return box
 }
+/** Taps stand above the counter the item is sized to. */
+const TAPS = ['sink', 'basin']
 const modelled = FURNITURE.filter((f) => hasModel(f.type, f.shape))
 
 describe('furniture models', () => {
-  it('leaves no catalogue item as a plain box', () => {
-    expect(FURNITURE.filter((f) => f.shape === 'box' && !hasModel(f.type, f.shape)).map((f) => f.type)).toEqual([])
+  it('covers the whole catalogue', () => {
+    expect(FURNITURE.filter((f) => !hasModel(f.type, f.shape)).map((f) => f.type)).toEqual([])
   })
 
   it('keeps imported models on the plain box stand-in', () => {
@@ -30,7 +32,8 @@ describe('furniture models', () => {
     }
     expect(mm(box.min.y)).toBeGreaterThan(-2)
     expect(mm(box.min.y)).toBeLessThan(20)
-    expect(Math.abs(mm(box.max.y) - f.size.h)).toBeLessThan(slack)
+    if (TAPS.includes(f.type)) expect(mm(box.max.y)).toBeGreaterThan(f.size.h)
+    else expect(Math.abs(mm(box.max.y) - f.size.h)).toBeLessThan(slack)
   })
 
   it('survives very small and very large sizes', () => {

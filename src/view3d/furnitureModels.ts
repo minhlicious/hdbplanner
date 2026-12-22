@@ -1,34 +1,7 @@
 import { L_ARM, type Shape } from '../model/furniture'
+import * as home from './homeModels'
 import { Kit, fabric, glass, gloss, glow, metal, paint, roundRect, stone, tone, wood, type Mat, type ModelPart } from './kit'
-
-interface Size { w: number; d: number; h: number }
-type Build = (k: Kit, s: Size, color: string) => void
-
-const STEEL = metal('#b9bec4')
-const BRASS = metal('#c9a463')
-const BLACK = metal('#33373c')
-const LINEN = fabric('#f8f6f1')
-const DARK_GLASS = glass('#14181d')
-const RUBBER = paint('#26292d')
-const SIDES = [-1, 1]
-
-const corners = (fn: (sx: number, sz: number) => void) => SIDES.forEach((sx) => SIDES.forEach((sz) => fn(sx, sz)))
-
-/** Four round legs that taper and lean out toward the floor, set `inset` from the edges. */
-function splayedLegs(k: Kit, m: Mat, { w, d }: Size, top: number, r: number, inset: number, lean: number) {
-  corners((sx, sz) =>
-    k.rod(m, [sx * (w / 2 - r - inset), 0, sz * (d / 2 - r - inset)],
-      [sx * (w / 2 - r - inset - lean), top, sz * (d / 2 - r - inset - lean)], r * 0.62, r),
-  )
-}
-
-/** Evenly spaced fronts across a width, with small gaps between them. */
-function fronts(w: number, n: number, gap: number, fn: (x: number, fw: number, i: number) => void) {
-  const fw = (w - gap * (n - 1)) / n
-  for (let i = 0; i < n; i++) fn(-w / 2 + fw / 2 + i * (fw + gap), fw, i)
-}
-
-const count = (length: number, each: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(length / each)))
+import { BLACK, BRASS, DARK_GLASS, LINEN, RUBBER, SIDES, STEEL, bar, corners, count, fronts, splayedLegs, type Build, type Size } from './modelParts'
 
 /* ---------------- seating ---------------- */
 
@@ -308,16 +281,6 @@ const hood: Build = (k, { w, d, h }, color) => {
   SIDES.forEach((sx) => k.box(BLACK, w * 0.4, 4, d * 0.65, sx * w * 0.22, 2, 0, 1))
 }
 
-/** Bar handle across the front, inside the item's depth. */
-function bar(k: Kit, m: Mat, x: number, y: number, z: number, len: number, upright = false) {
-  const half = len / 2, u = (t: number): [number, number, number] => (upright ? [x, y + t, z] : [x + t, y, z])
-  k.rod(m, u(-half), u(half), 7)
-  for (const t of [-half + 20, half - 20]) {
-    const [px, py] = u(t)
-    k.rod(m, [px, py, z - 26], [px, py, z], 5)
-  }
-}
-
 const oven: Build = (k, { w, d, h }, color) => {
   const panel = Math.min(110, h * 0.2), f = d / 2 - 36
   k.box(paint(tone(color, 0.03)), w - 6, h - 4, d - 40, 0, h / 2, -20)
@@ -553,6 +516,7 @@ const BY_TYPE: Record<string, Build> = {
 }
 const BY_SHAPE: Partial<Record<Shape, Build>> = {
   sofa, lsofa, bed: bed(false), bunk, chair, table: dining, ldesk, roundtable,
+  ...home,
 }
 
 const builder = (type: string, shape: Shape): Build | undefined => (Object.hasOwn(BY_TYPE, type) ? BY_TYPE[type] : BY_SHAPE[shape])
