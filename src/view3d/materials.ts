@@ -77,6 +77,11 @@ const make: Record<MaterialKind, (color: string) => THREE.MeshStandardMaterial> 
   gloss: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.18 }),
   glass: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0.25 }),
   stone: (color) => new THREE.MeshStandardMaterial({ color, map: stoneMap(), roughness: 0.25 }),
+  satin: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.34, metalness: 0.3 }),
+  clear: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false }),
+  mirror: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.03, metalness: 0.9, emissive: '#9fb2ba', emissiveIntensity: 0.75 }),
+  shade: (color) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 1, side: THREE.DoubleSide }),
+  leaf: (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide }),
   glow: (color) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 }),
 }
 

@@ -9,7 +9,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples
  */
 const MM = 1 / 1000
 
-export type MaterialKind = 'wood' | 'fabric' | 'paint' | 'metal' | 'gloss' | 'glass' | 'stone' | 'glow'
+export type MaterialKind = 'wood' | 'fabric' | 'paint' | 'metal' | 'gloss' | 'glass' | 'stone' | 'glow' | 'satin' | 'clear' | 'mirror' | 'shade' | 'leaf'
 export interface Mat {
   kind: MaterialKind
   color: string
@@ -30,6 +30,15 @@ export const gloss = (color: string): Mat => ({ kind: 'gloss', color })
 export const glass = (color: string): Mat => ({ kind: 'glass', color })
 export const stone = (color: string): Mat => ({ kind: 'stone', color })
 export const glow = (color: string): Mat => ({ kind: 'glow', color })
+
+/** Brushed metal finish that keeps its own colour, as on a fridge door. */
+export const satin = (color: string): Mat => ({ kind: 'satin', color })
+/** See-through glass. */
+export const clear = (color: string): Mat => ({ kind: 'clear', color })
+export const mirror = (color: string): Mat => ({ kind: 'mirror', color })
+/** Lampshade, gently lit from inside. */
+export const shade = (color: string): Mat => ({ kind: 'shade', color })
+export const leaf = (color: string): Mat => ({ kind: 'leaf', color })
 
 /** The colour made lighter (k > 0) or darker (k < 0). */
 export const tone = (color: string, k: number) => '#' + new THREE.Color(color).offsetHSL(0, 0, k).getHexString()
@@ -207,6 +216,22 @@ export class Kit {
     const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))
     const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(1, t - 2 * e), bevelEnabled: true, bevelSize: e, bevelThickness: e, bevelOffset: -e, bevelSegments: 2 })
     this.add(mat, toCreasedNormals(g.rotateX(-Math.PI / 2).translate(0, top - t + e, 0), 0.5), grain)
+  }
+
+  /** Leaf growing from `from`, pointing outward at angle `turn`, rising at `lift` and drooping along its length. */
+  leaf(mat: Mat, from: V3, len: number, width: number, turn: number, lift: number, droop: number) {
+    const g = new THREE.PlaneGeometry(1, 1, 4, 8)
+    const p = g.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) + 0.5, side = p.getX(i) * 2
+      const half = (width / 2) * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.75)), 0.8) + 1
+      const a = lift - droop * t
+      const out = len * t * Math.cos(a), up = len * t * Math.sin(a) + Math.abs(side) * half * 0.3
+      const x = out * Math.cos(turn) - side * half * Math.sin(turn), z = out * Math.sin(turn) + side * half * Math.cos(turn)
+      p.setXYZ(i, from[0] + x, from[1] + up, from[2] + z)
+    }
+    g.computeVertexNormals()
+    this.add(mat, g)
   }
 
   /** Merged geometry per material, scaled to metres. */

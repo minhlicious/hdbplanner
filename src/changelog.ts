@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 'nicer-furniture-2',
+    date: '2026-12-22',
+    title: 'Every item now has a proper 3D model',
+    items: [
+      'New models for the fridge, washer, dryer, hob, sink, TV, monitor, aircon and fans.',
+      'Bathrooms too: toilet, basin with vanity, glass shower and mirror cabinet.',
+      'The wardrobe, chest of drawers, bookshelf, rug, floor lamp, potted plant, bar stool and drying rack are redrawn to match.',
+    ],
+  },
+  {
     id: 'nicer-furniture',
     date: '2026-12-22',
     title: 'Nicer furniture in 3D',
