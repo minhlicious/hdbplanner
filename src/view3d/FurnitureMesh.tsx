@@ -2,8 +2,11 @@ import { useGLTF } from '@react-three/drei'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { L_ARM, type Furniture } from '../model/furniture'
+import type { Furniture } from '../model/furniture'
 import { getImage } from '../storage/projects'
+import { furnitureModel, hasModel } from './furnitureModels'
+import type { ModelPart } from './kit'
+import { material, Recent } from './materials'
 
 const MM = 1 / 1000
 
@@ -28,50 +31,11 @@ function Cyl({ r, h, x = 0, y, z = 0, color, axis = 'y' }: { r: number; h: numbe
   )
 }
 
-/** Simple recognisable stand-ins for each furniture type. Front faces +z. */
-export function ProceduralShape({ f }: { f: Furniture }) {
+/** Simple recognisable stand-ins for types without a detailed model. Front faces +z. */
+function SimpleShape({ f }: { f: Furniture }) {
   const { w, d, h } = f.size
   const c = f.props.color
-  const legs = (top: number, inset = 40, leg = 40, color = c) =>
-    [-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
-      <B key={`${sx}${sz}`} w={leg} d={leg} h={top} x={sx * (w / 2 - inset)} z={sz * (d / 2 - inset)} y={top / 2} color={color} />
-    )))
   switch (f.props.shape) {
-    case 'bed':
-      return (
-        <>
-          <B w={w} d={d} h={300} y={150} color={c} />
-          <B w={w - 40} d={d - 80} h={220} y={410} z={20} color="#f7f5f0" rough={0.9} />
-          <B w={w} d={80} h={h} y={h / 2} z={-d / 2 + 40} color={c} />
-          <B w={w * 0.35} d={150} h={120} x={-w * 0.22} y={580} z={-d / 2 + 220} color="#ffffff" rough={1} />
-          <B w={w * 0.35} d={150} h={120} x={w * 0.22} y={580} z={-d / 2 + 220} color="#ffffff" rough={1} />
-        </>
-      )
-    case 'sofa':
-      return (
-        <>
-          <B w={w} d={d} h={420} y={210} color={c} />
-          <B w={w} d={200} h={h} y={h / 2} z={-d / 2 + 100} color={c} />
-          <B w={180} d={d} h={620} x={-w / 2 + 90} y={310} color={c} />
-          <B w={180} d={d} h={620} x={w / 2 - 90} y={310} color={c} />
-          <B w={w - 360} d={d - 220} h={120} y={480} z={100} color={new THREE.Color(c).offsetHSL(0, 0, 0.06).getStyle()} rough={1} />
-        </>
-      )
-    case 'table':
-      return (
-        <>
-          <B w={w} d={d} h={30} y={h - 15} color={c} />
-          {legs(h - 30)}
-        </>
-      )
-    case 'chair':
-      return (
-        <>
-          <B w={w} d={d} h={40} y={460} color={c} />
-          <B w={w} d={40} h={h - 480} y={480 + (h - 480) / 2} z={-d / 2 + 20} color={c} />
-          {legs(440, 30, 30)}
-        </>
-      )
     case 'shower':
       return (
         <>
@@ -147,40 +111,6 @@ export function ProceduralShape({ f }: { f: Furniture }) {
           <B w={w - 60} d={10} h={30} y={40} z={d / 2} color="#c7ccd1" />
         </>
       )
-    case 'lsofa': {
-      // Long run along the back, chaise on the right, front faces +z.
-      const seat = L_ARM.lsofa!, arm = 180
-      const cushion = new THREE.Color(c).offsetHSL(0, 0, 0.06).getStyle()
-      return (
-        <>
-          <B w={w} d={seat} h={420} y={210} z={-d / 2 + seat / 2} color={c} />
-          <B w={seat} d={d - seat} h={420} x={w / 2 - seat / 2} y={210} z={seat / 2} color={c} />
-          <B w={w} d={200} h={h} y={h / 2} z={-d / 2 + 100} color={c} />
-          <B w={arm} d={seat} h={620} x={-w / 2 + arm / 2} y={310} z={-d / 2 + seat / 2} color={c} />
-          <B w={arm} d={d} h={620} x={w / 2 - arm / 2} y={310} color={c} />
-          <B w={w - 2 * arm} d={seat - 220} h={120} y={480} z={-d / 2 + 200 + (seat - 200) / 2} color={cushion} rough={1} />
-          <B w={seat - arm - 20} d={d - seat - 20} h={120} x={w / 2 - arm - (seat - arm) / 2} y={480} z={seat / 2} color={cushion} rough={1} />
-        </>
-      )
-    }
-    case 'bunk': {
-      const post = 60, lower = 250, upper = Math.max(lower + 700, h - 450)
-      return (
-        <>
-          {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
-            <B key={`${sx}${sz}`} w={post} d={post} h={h} x={sx * (w / 2 - post / 2)} z={sz * (d / 2 - post / 2)} y={h / 2} color={c} />
-          )))}
-          {[lower, upper].map((y) => (
-            <group key={y}>
-              <B w={w} d={d} h={40} y={y} color={c} />
-              <B w={w - 2 * post} d={d - 2 * post} h={180} y={y + 110} color="#f7f5f0" rough={0.9} />
-            </group>
-          ))}
-          <B w={w} d={30} h={250} y={upper + 280} z={d / 2 - 15} x={-w * 0.15} color={c} />
-          {[0, 1, 2, 3].map((k) => <B key={k} w={30} d={30} h={30} x={w / 2 - 40} y={lower + 200 + k * ((upper - lower - 100) / 4)} z={d / 2 - 15} color={c} />)}
-        </>
-      )
-    }
     case 'shelf': {
       const n = Math.max(2, Math.round(h / 350))
       return (
@@ -217,31 +147,6 @@ export function ProceduralShape({ f }: { f: Furniture }) {
             <sphereGeometry args={[(w / 2) * MM, 20, 14]} />
             <meshStandardMaterial color={c} roughness={0.9} />
           </mesh>
-        </>
-      )
-    }
-    case 'ldesk': {
-      // Long top along the back, return on the right coming forward, front faces +z.
-      const arm = Math.min(L_ARM.ldesk!, w - 100, d - 100), t = 30, leg = 40
-      const posts: [number, number][] = [
-        [-w / 2 + leg, -d / 2 + leg], [-w / 2 + leg, -d / 2 + arm - leg], [w / 2 - leg, -d / 2 + leg],
-        [w / 2 - leg, d / 2 - leg], [w / 2 - arm + leg, d / 2 - leg],
-      ]
-      return (
-        <>
-          <B w={w} d={arm} h={t} y={h - t / 2} z={-d / 2 + arm / 2} color={c} />
-          <B w={arm} d={d - arm} h={t} x={w / 2 - arm / 2} y={h - t / 2} z={arm / 2} color={c} />
-          {posts.map(([x, z]) => <B key={`${x},${z}`} w={leg} d={leg} h={h - t} x={x} z={z} y={(h - t) / 2} color="#2b2f33" />)}
-        </>
-      )
-    }
-    case 'roundtable': {
-      const r = Math.min(w, d) / 2
-      return (
-        <>
-          <Cyl r={r} h={30} y={h - 15} color={c} />
-          <Cyl r={45} h={h - 30} y={(h - 30) / 2} color={c} />
-          <Cyl r={r * 0.45} h={25} y={12} color={c} />
         </>
       )
     }
@@ -336,6 +241,23 @@ export function ProceduralShape({ f }: { f: Furniture }) {
     default:
       return <B w={w} d={d} h={h} y={h / 2} color={c} />
   }
+}
+
+const models = new Recent<ModelPart[]>(150, (parts) => parts.forEach((p) => p.geometry.dispose()))
+
+/** Detailed model, shared between identical items. */
+function DetailedShape({ f }: { f: Furniture }) {
+  const { type, shape, color } = f.props
+  const { w, d, h } = f.size
+  const parts = useMemo(
+    () => models.get([type, shape, color, w, d, h].join('|'), () => furnitureModel(type, shape, { w, d, h }, color)!),
+    [type, shape, color, w, d, h],
+  )
+  return parts.map((p) => <mesh key={p.mat.kind + p.mat.color} geometry={p.geometry} material={material(p.mat)} castShadow receiveShadow />)
+}
+
+export function ProceduralShape({ f }: { f: Furniture }) {
+  return hasModel(f.props.type, f.props.shape) ? <DetailedShape f={f} /> : <SimpleShape f={f} />
 }
 
 /** Object URL for a blob stored in IndexedDB. */

@@ -17,6 +17,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 'nicer-furniture',
+    date: '2026-12-22',
+    title: 'Nicer furniture in 3D',
+    items: [
+      'Sofas, beds, tables, desks and chairs now have cushions, bedding, wood grain and proper legs.',
+      'Items that used to be plain boxes, such as the TV console, altar cabinet, kitchen island, microwave, rice cooker and kettle, now look like the real thing.',
+      'Softer lighting in 3D, so white walls and furniture look white instead of grey.',
+      'Flats you already saved get the new look, with the same sizes, positions and colours.',
+    ],
+  },
+  {
     id: 'more-furniture',
     date: '2026-12-20',
     title: 'L-shaped desk and more furniture',
