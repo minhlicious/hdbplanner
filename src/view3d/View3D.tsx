@@ -19,6 +19,7 @@ import type { Opening } from '../model/openings'
 import { createFurniture, customModelItem, FURNITURE, isFurniture, isHanded, type Furniture } from '../model/furniture'
 import { deleteImage, putImage } from '../storage/projects'
 import { FurnitureBody, glbSize } from './FurnitureMesh'
+import { SoftLight } from './Lighting'
 import { Panel } from '../ui/Panel'
 import { LayersList } from '../ui/LayersPanel'
 import { LAYER_VIEW, visible } from '../model/layers'
@@ -583,15 +584,16 @@ export default function View3D({ present = false }: { present?: boolean }) {
         </div>
         <Canvas
           shadows
+          gl={{ toneMapping: THREE.NeutralToneMapping }}
           camera={{ position: [cx + camDist * 0.6, camDist * 0.9, cz + camDist * 0.9], fov: 45, near: 0.05, far: 3000 }}
           onPointerMissed={() => !dragging && setSelectedId(null)}
         >
           {fin.backdrop ? <Backdrop project={project} rects={rects} /> : <color attach="background" args={['#f3f4f6']} />}
-          <hemisphereLight args={['#ffffff', '#8d877c', 0.9]} />
-          {walk && <ambientLight intensity={0.6} />}
+          <SoftLight intensity={walk ? 0.65 : 0.5} />
+          <hemisphereLight args={['#ffffff', walk ? '#e4e3e1' : '#b6b6b5', walk ? 1 : 0.5]} />
           <directionalLight
             position={[cx + SUN[0], SUN[1], cz + SUN[2]]}
-            intensity={1.3}
+            intensity={1.5}
             castShadow
             shadow-mapSize={[2048, 2048]}
             shadow-bias={-0.0005}
